@@ -159,3 +159,7 @@ Tool("reverse", "Inverser", "Inverse l'ordre des caractères.", .text, symbol: "
 L'interface, la recherche et le bouton d'exemple suivent sans autre code. `symbol` est le nom d'un SF Symbol. Un test exécute l'exemple de chaque outil.
 
 En cas d'erreur, lance `ToolError("…")` : l'app affiche ce message tel quel. Ajoute `isSensitive: true` si le résultat est un secret, pour que l'historique ne le garde pas.
+
+## Licence
+
+Devox est distribué sous licence [MIT](LICENSE).
