@@ -1,35 +1,54 @@
+<img src="docs/icon.png" width="112" alt="Icône de Devox">
+
 # Devox
 
-App macOS de barre de menus : 29 outils de développeur et un historique du presse-papiers. Tout reste sur le Mac, aucun outil n'appelle le réseau.
+Devox est une app macOS de barre de menus. Elle réunit 29 outils de développeur et un historique du presse-papiers.
 
-## Construire et lancer
+Aucun outil n'appelle le réseau. Le JWT ou le JSON que tu colles reste sur ton Mac.
 
-Il faut macOS 14 et Xcode.
+## Installer
+
+Il faut macOS 14 ou plus récent, et Xcode.
 
 ```bash
+git clone https://github.com/issadicko/devox.git
+cd devox
 ./Scripts/build-app.sh
-open dist/Devox.app
+cp -R dist/Devox.app /Applications/
+open /Applications/Devox.app
 ```
 
-`swift test` lance les tests.
+Devox n'est pas encore distribué sous forme d'app prête à télécharger. Tu dois donc la construire toi-même.
 
-## Raccourcis
+## Utiliser
+
+L'icône `{ }` apparaît dans la barre de menus. Un clic gauche ouvre les copies. Un clic droit ouvre le menu.
 
 | Touches | Action |
 | --- | --- |
 | ⌃⌥V | Ouvrir les copies |
 | ⌃⌥D | Ouvrir les outils |
-| ↩ | Coller la copie choisie |
+| ↑ ↓ | Choisir une ligne |
+| ↩ | Coller la copie ou ouvrir l'outil |
 | ⇧↩ | Coller sans mise en forme |
-| ⌘1 à ⌘9 | Coller directement une des neuf premières |
-| ⌘P, ⌘⌫, ⌘O | Épingler, supprimer, ouvrir dans l'outil adapté |
+| ⌘1 à ⌘9 | Prendre directement une des neuf premières lignes |
+| ⌘P | Épingler la copie |
+| ⌘⌫ | Supprimer la copie |
+| ⌘O | Ouvrir la copie dans l'outil adapté |
 | ⇥ | Passer des copies aux outils |
+| Échap | Vider la recherche, puis fermer |
 
-Les deux premiers se changent dans les réglages.
+Les deux premiers raccourcis se changent dans les réglages.
 
-## Coller directement
+### Reprendre une ancienne copie
 
-macOS exige l'autorisation Accessibilité pour qu'une app simule ⌘V. Sans elle, Devox copie et tu colles toi-même.
+L'historique garde les textes, les liens, les images, les fichiers et les couleurs. Par défaut, il garde 500 éléments pendant 30 jours. Les éléments épinglés échappent à ces deux limites.
+
+Devox reconnaît le contenu copié. Copie un JSON, ouvre le panneau, puis appuie sur ⌘O : le JSON s'ouvre dans l'outil JSON.
+
+### Coller directement
+
+macOS exige l'autorisation Accessibilité pour qu'une app simule ⌘V. Le bouton « Autoriser… » des réglages la demande. Sans elle, Devox copie et tu colles toi-même avec ⌘V.
 
 La signature par défaut est locale. macOS redemande donc l'autorisation après chaque reconstruction. Un certificat évite ce problème :
 
@@ -37,14 +56,106 @@ La signature par défaut est locale. macOS redemande donc l'autorisation après 
 SIGN_IDENTITY="Apple Development: …" ./Scripts/build-app.sh
 ```
 
-## Données
+## Outils
 
-- L'historique est dans `~/Library/Application Support/Devox/history.sqlite`. Seul ton compte peut le lire. Le fichier n'est pas chiffré.
-- Les clés d'API, tokens et mots de passe que Devox reconnaît restent en mémoire. Un secret sans forme reconnaissable, comme un mot de passe tapé en clair, est enregistré comme un texte normal.
-- Devox ignore les copies marquées confidentielles et celles des gestionnaires de mots de passe listés dans les réglages.
-- `DEVOX_DATA_DIR=/un/dossier` déplace l'historique, utile pour les essais.
+### Formater
 
-## Code
+| Outil | Rôle |
+| --- | --- |
+| JSON | Valide, indente ou compacte un JSON. L'erreur indique la ligne et la colonne. |
+| XML | Valide, indente ou compacte un XML ou un SVG. |
+| SQL | Met en forme une requête SQL. La syntaxe n'est pas vérifiée. |
+| JSON → YAML | Convertit un JSON en YAML. |
+| JSON → Types | Déduit les types TypeScript, Swift, Kotlin ou Java d'un exemple JSON. |
+| CSV ↔ JSON | Convertit un CSV avec en-tête en JSON, et l'inverse. |
 
-- `Sources/DevoxCore` : outils et historique, sans interface. Un outil s'ajoute dans `ToolCatalog` (`Tools/Tool.swift`).
-- `Sources/Devox` : interface AppKit et SwiftUI.
+### Encoder
+
+| Outil | Rôle |
+| --- | --- |
+| Base64 | Encode un texte en Base64 ou le décode. |
+| URL encode | Encode ou décode les caractères réservés d'une URL. |
+| Entités HTML | Échappe un texte pour l'insérer dans du HTML, ou décode ses entités. |
+| JWT | Lit un token, contrôle son expiration et vérifie une signature HMAC. Rien ne quitte ton Mac. |
+| Échapper une chaîne | Échappe un texte pour le coller entre guillemets dans du code, ou l'inverse. |
+| Bases numériques | Convertit un entier entre décimal, hexadécimal, octal et binaire. |
+
+### Générer
+
+| Outil | Rôle |
+| --- | --- |
+| UUID | Génère des UUID v4, des UUID v7 triables par date ou des ULID. |
+| Mot de passe | Génère un mot de passe, une phrase secrète ou un code PIN. |
+| Clé secrète | Génère une clé aléatoire pour une API, une session ou un fichier .env. |
+| Hash | Calcule SHA-256, SHA-512, SHA-1 et MD5. Avec une clé, calcule un HMAC. |
+| QR code | Transforme un texte ou un lien en QR code PNG. |
+| Lorem ipsum | Génère du faux texte pour une maquette. |
+
+### Texte
+
+| Outil | Rôle |
+| --- | --- |
+| Casse | Convertit un nom en camelCase, snake_case, kebab-case, slug et autres. |
+| Comparer | Compare deux textes ligne par ligne. |
+| Regex | Teste une expression régulière et son remplacement. Moteur ICU, celui de Swift et Objective-C. |
+| Lignes | Trie, dédoublonne et assemble des lignes. |
+| Compteur | Compte les caractères, les mots, les lignes et les octets. |
+
+### Temps et web
+
+| Outil | Rôle |
+| --- | --- |
+| Timestamp | Convertit un timestamp Unix ou une date. Sans saisie, affiche l'instant présent. |
+| Cron | Explique une expression cron et liste ses 5 prochaines exécutions. |
+| Couleur | Convertit HEX, RGB, HSL et OKLCH, et mesure le contraste WCAG. |
+| Analyser une URL | Découpe une URL et décode chacun de ses paramètres. |
+| Sous-réseau IPv4 | Calcule la plage d'adresses, le masque et la taille d'un bloc CIDR. |
+| Droits chmod | Convertit des droits Unix entre 755 et rwxr-xr-x. |
+
+## Confidentialité
+
+- L'historique est dans `~/Library/Application Support/Devox/history.sqlite`. Seul ton compte peut lire ce fichier. **Le fichier n'est pas chiffré.**
+- Les clés d'API, les tokens et les mots de passe que Devox reconnaît restent en mémoire. Ils disparaissent quand tu quittes l'app.
+- Devox ne reconnaît pas un mot de passe ordinaire copié depuis une app quelconque. Il l'enregistre comme un texte normal.
+- Devox ignore les copies marquées confidentielles selon la convention [nspasteboard.org](http://nspasteboard.org). Il ignore aussi les gestionnaires de mots de passe listés dans les réglages.
+- Un élément supprimé est effacé du fichier, pas seulement masqué.
+
+## Développer
+
+```bash
+swift build
+swift test
+```
+
+Pour essayer l'app sans toucher à ton historique, donne-lui un autre dossier :
+
+```bash
+open --env DEVOX_DATA_DIR=/tmp/devox dist/Devox.app
+```
+
+### Organisation du code
+
+| Dossier | Contenu |
+| --- | --- |
+| `Sources/DevoxCore/Tools` | Les outils : des fonctions pures, sans interface |
+| `Sources/DevoxCore/Clipboard` | L'historique, son stockage SQLite et la détection de contenu |
+| `Sources/Devox` | L'interface AppKit et SwiftUI, les raccourcis et la surveillance du presse-papiers |
+| `Tests` | Les tests des outils, de l'historique et du presse-papiers |
+| `Scripts` | La construction de l'app et le dessin de l'icône |
+
+Le projet n'utilise aucune dépendance externe.
+
+### Ajouter un outil
+
+Ajoute une entrée à `ToolCatalog.all`, dans `Sources/DevoxCore/Tools/Tool.swift` :
+
+```swift
+Tool("reverse", "Inverser", "Inverse l'ordre des caractères.", .text, symbol: "arrow.uturn.left",
+     keywords: "reverse", sample: "bonjour") { input, _ in
+    .text(String(input.reversed()))
+},
+```
+
+L'interface, la recherche et le bouton d'exemple suivent sans autre code. `symbol` est le nom d'un SF Symbol. Un test exécute l'exemple de chaque outil.
+
+En cas d'erreur, lance `ToolError("…")` : l'app affiche ce message tel quel. Ajoute `isSensitive: true` si le résultat est un secret, pour que l'historique ne le garde pas.
