@@ -2,13 +2,32 @@
 
 # Devox
 
+[![Tests](https://github.com/issadicko/devox/actions/workflows/tests.yml/badge.svg)](https://github.com/issadicko/devox/actions/workflows/tests.yml)
+
 Devox est une app macOS de barre de menus. Elle réunit 29 outils de développeur et un historique du presse-papiers.
 
 Aucun outil n'appelle le réseau. Le JWT ou le JSON que tu colles reste sur ton Mac.
 
+<img src="docs/transformer.jpg" width="640" alt="Le panneau de Devox transforme un JSON copié en YAML, avec l'aperçu du résultat">
+
 ## Installer
 
-Il faut macOS 14 ou plus récent, et Xcode.
+Il faut macOS 14 ou plus récent, sur un Mac Apple ou Intel.
+
+1. Télécharge le fichier `.dmg` de la [dernière version](https://github.com/issadicko/devox/releases/latest).
+2. Ouvre-le et glisse Devox dans Applications.
+3. Lance Devox. macOS le bloque la première fois, car Apple n'a pas validé cette app.
+4. Ouvre Réglages Système > Confidentialité et sécurité, descends jusqu'à « Sécurité », puis clique sur « Ouvrir quand même ».
+
+Tu peux vérifier ton téléchargement avec le fichier `.sha256` fourni à côté :
+
+```bash
+shasum -a 256 -c Devox-*.dmg.sha256
+```
+
+### Construire soi-même
+
+Une app construite sur ton Mac s'ouvre sans blocage. Il faut Xcode 16 ou plus récent.
 
 ```bash
 git clone https://github.com/issadicko/devox.git
@@ -17,8 +36,6 @@ cd devox
 cp -R dist/Devox.app /Applications/
 open /Applications/Devox.app
 ```
-
-Devox n'est pas encore distribué sous forme d'app prête à télécharger. Tu dois donc la construire toi-même.
 
 ## Utiliser
 
@@ -144,6 +161,16 @@ Pour essayer l'app sans toucher à ton historique, donne-lui un autre dossier. L
 ```bash
 open --env DEVOX_DATA_DIR=/tmp/devox dist/Devox.app
 ```
+
+### Publier une version
+
+Change les deux numéros de version dans `Resources/Info.plist`, puis lance :
+
+```bash
+./Scripts/make-dmg.sh
+```
+
+Le script crée le `.dmg` et son empreinte dans `dist`. Avec un certificat « Developer ID Application », il signe l'app et la fait valider par Apple. Les commandes sont en tête du script.
 
 ### Organisation du code
 

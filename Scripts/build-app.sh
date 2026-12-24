@@ -4,8 +4,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift build -c release --product Devox
-binary="$(swift build -c release --show-bin-path)/Devox"
+# UNIVERSAL=1 produit une app pour Mac Apple et Mac Intel.
+flags=(-c release)
+if [ "${UNIVERSAL:-0}" = 1 ]; then flags+=(--arch arm64 --arch x86_64); fi
+swift build "${flags[@]}" --product Devox
+binary="$(swift build "${flags[@]}" --show-bin-path)/Devox"
 app="dist/Devox.app"
 
 if [ ! -f Resources/AppIcon.icns ]; then
