@@ -70,6 +70,8 @@ struct ClipRow: View {
     let item: ClipItem
     let isSelected: Bool
     var number: Int?
+    /// Rang dans la série à coller.
+    var rank: Int?
     let history: ClipHistory
 
     var body: some View {
@@ -85,7 +87,11 @@ struct ClipRow: View {
                 .font(.system(size: 11)).opacity(isSelected ? 0.8 : 0.62)
             }
             Spacer(minLength: 0)
-            if let number, number <= 9 {
+            if let rank {
+                Text("\(rank)").font(.system(size: 11, weight: .bold, design: .rounded)).monospacedDigit().frame(minWidth: 20, minHeight: 20)
+                    .foregroundStyle(isSelected ? Theme.accent : Theme.onAccent)
+                    .background(isSelected ? Theme.onAccent : Theme.accent, in: Capsule()).accessibilityLabel("Numéro \(rank) de la série")
+            } else if let number, number <= 9 {
                 Text("⌘\(number)").font(.system(size: 10.5, weight: .medium, design: .rounded)).opacity(isSelected ? 0.8 : 0.5)
             }
         }
@@ -308,6 +314,7 @@ struct HistoryView: View {
 
     @ViewBuilder private func actions(_ item: ClipItem) -> some View {
         Button("Copier") { model.clipboard.restore(item) }
+        if item.workingText != nil, item.kind != .files, history.canSaveSnippets { Button("Garder comme snippet") { model.newSnippet(text: item.workingText ?? "") } }
         if item.hasRichText { Button("Copier sans mise en forme") { model.clipboard.restore(item, plainText: true) } }
         if item.kind == .image, let text = item.workingText { Button("Copier le texte de l'image") { model.clipboard.copy(text) } }
         if item.kind == .link, let url = URL(string: item.text.trimmingCharacters(in: .whitespacesAndNewlines)) {
@@ -349,7 +356,7 @@ struct LockBanner: View {
             .confirmationDialog("Effacer l'historique illisible ?", isPresented: $confirmsReset) {
                 Button("Effacer et créer une clé", role: .destructive) { history.reset() }
                 Button("Annuler", role: .cancel) {}
-            } message: { Text("L'ancien historique ne pourra plus être récupéré. Les copies faites depuis le lancement sont gardées.") }
+            } message: { Text("L'ancien historique et les snippets ne pourront plus être récupérés. Les copies faites depuis le lancement sont gardées.") }
         }
     }
 

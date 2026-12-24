@@ -12,6 +12,7 @@ struct MainView: View {
             switch model.destination {
             case .tool(let id):
                 if let tool = ToolCatalog.tool(id) { ToolView(session: model.session(tool), model: model).id(id) }
+            case .snippets: SnippetsView(model: model, history: model.clipboard.history)
             default: HistoryView(model: model, history: model.clipboard.history)
             }
         }
@@ -23,6 +24,7 @@ struct MainView: View {
         List(selection: $model.destination) {
             if model.sidebarQuery.isEmpty {
                 Label("Historique", systemImage: "clipboard").tag(AppModel.Destination.history)
+                Label("Snippets", systemImage: "text.badge.star").tag(AppModel.Destination.snippets)
                 let favorites = preferences.favorites.compactMap(ToolCatalog.tool)
                 if !favorites.isEmpty { Section("Favoris") { rows(favorites) } }
                 ForEach(Tool.Category.allCases) { category in

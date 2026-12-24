@@ -79,4 +79,35 @@ import Testing
         service.restore(item)
         #expect(pasteboard.data(forType: .png) != nil)
     }
+
+    @Test func seriesPastesCopiesInOrder() async throws {
+        Toast.shared.isEnabled = false
+        // Sans ce réglage, le test enverrait un vrai ⌘V à l'app ouverte.
+        let pastesDirectly = Preferences.shared.pastesDirectly
+        Preferences.shared.pastesDirectly = false
+        defer { Preferences.shared.pastesDirectly = pastesDirectly }
+        let series = SeriesController(clipboard: service)
+        copyFromAnotherApp("avant")
+        series.toggleCollecting()
+        for text in ["un", "deux", "un"] { copyFromAnotherApp(text) }
+        copyFromAnotherApp("motdepasse", concealed: true)
+        series.toggleCollecting()
+        copyFromAnotherApp("après")
+        #expect(series.series.items.map(\.text) == ["un", "deux", "un"])
+        for expected in ["un", "deux", "un", "un"] {
+            series.pasteNext()
+            try await Task.sleep(for: .milliseconds(60))
+            service.poll()
+            #expect(pasteboard.string(forType: .string) == expected)
+        }
+        #expect(!series.series.isActive)
+        // Coller une série ne change pas l'ordre de l'historique.
+        #expect(service.history.items.map(\.text) == ["après", "un", "deux", "avant"])
+    }
+
+    @Test func snippetIsNotRecorded() {
+        service.copy("Bonjour Ada", isRecorded: false)
+        service.poll()
+        #expect(service.history.items.isEmpty && pasteboard.string(forType: .string) == "Bonjour Ada")
+    }
 }

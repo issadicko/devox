@@ -12,6 +12,8 @@ final class ClipboardService: ObservableObject {
     private var changeCount: Int
     /// Dit si l'utilisateur est en train d'utiliser un outil sensible dans Devox. Fourni par AppModel.
     var showsSensitiveTool: () -> Bool = { false }
+    /// Prévient qu'une copie faite dans une autre app vient d'entrer dans l'historique.
+    var onCapture: (ClipItem) -> Void = { _ in }
     private var timer: Timer?
     private var subscriptions = Set<AnyCancellable>()
 
@@ -73,13 +75,13 @@ final class ClipboardService: ObservableObject {
         let name = app?.localizedName, bundle = app?.bundleIdentifier
 
         if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
-            history.add(ClipContent(files: urls.map(\.path)), appName: name, appBundleID: bundle)
+            captured(history.add(ClipContent(files: urls.map(\.path)), appName: name, appBundleID: bundle))
         } else if let text = pasteboard.string(forType: .string), !text.isEmpty {
             guard text.utf8.count <= Self.maxTextBytes else { return }
             func rich(_ type: NSPasteboard.PasteboardType) -> Data? {
                 pasteboard.data(forType: type).flatMap { $0.count <= Self.maxTextBytes ? $0 : nil }
             }
-            history.add(ClipContent(text: text, rtf: rich(.rtf), html: rich(.html)), appName: name, appBundleID: bundle)
+            captured(history.add(ClipContent(text: text, rtf: rich(.rtf), html: rich(.html)), appName: name, appBundleID: bundle))
         } else if let data = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff) {
             guard data.count <= Self.maxImageBytes else { return }
             // Convertir une capture 5K en PNG prend plusieurs centaines de millisecondes : le travail quitte le thread principal.
@@ -87,10 +89,13 @@ final class ClipboardService: ObservableObject {
                 let result = await Task.detached { Self.png(from: data) }.value
                 guard let (png, width, height) = result else { return }
                 let item = history.add(ClipContent(image: png, description: "Image \(width) × \(height)"), appName: name, appBundleID: bundle)
+                captured(item)
                 if let item, Preferences.shared.readsImages { self.readText(in: item) }
             }
         }
     }
+
+    private func captured(_ item: ClipItem?) { if let item { onCapture(item) } }
 
     private nonisolated static func png(from data: Data) -> (Data, Int, Int)? {
         guard let bitmap = NSBitmapImageRep(data: data) else { return nil }
@@ -123,12 +128,13 @@ final class ClipboardService: ObservableObject {
     }
 
     /// Copie un résultat d'outil. Un résultat sensible est marqué confidentiel, donc aucun historique ne le garde.
-    func copy(_ text: String, sensitive: Bool = false) {
+    /// `isRecorded` : la copie rejoint l'historique.
+    func copy(_ text: String, sensitive: Bool = false, isRecorded: Bool = true) {
         let item = NSPasteboardItem()
         item.setString(text, forType: .string)
         if sensitive { item.setString("", forType: Self.concealed) }
         write([item])
-        if !sensitive, !preferences.isPaused {
+        if !sensitive, isRecorded, !preferences.isPaused {
             history.add(ClipContent(text: text), appName: "Devox", appBundleID: Bundle.main.bundleIdentifier)
         }
     }
@@ -140,7 +146,7 @@ final class ClipboardService: ObservableObject {
         write([item])
     }
 
-    func restore(_ clip: ClipItem, plainText: Bool = false) {
+    func restore(_ clip: ClipItem, plainText: Bool = false, movesToTop: Bool = true) {
         let content = history.content(of: clip)
         switch clip.kind {
         case .image:
@@ -158,10 +164,11 @@ final class ClipboardService: ObservableObject {
             if clip.isSecret { item.setString("", forType: Self.concealed) }
             write([item])
         }
-        history.markUsed(clip.id)
+        if movesToTop { history.markUsed(clip.id) }
     }
 
     var currentText: String? { pasteboard.string(forType: .string) }
+    var isCurrentConcealed: Bool { pasteboard.types?.contains(Self.concealed) ?? false }
 
     // MARK: Collage direct
 
@@ -170,6 +177,13 @@ final class ClipboardService: ObservableObject {
     static func requestPastePermission() {
         // Valeur de kAXTrustedCheckOptionPrompt.
         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+    }
+
+    /// Attend que l'utilisateur lâche les touches du raccourci : l'app active recevrait sinon ⌃⌥⌘V.
+    static func waitForModifierRelease() async {
+        for _ in 0..<100 where !NSEvent.modifierFlags.isDisjoint(with: [.control, .option, .shift, .command]) {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
     }
 
     /// Simule ⌘V dans l'app active.

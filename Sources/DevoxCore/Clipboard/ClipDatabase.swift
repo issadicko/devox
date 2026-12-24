@@ -28,7 +28,7 @@ final class ClipDatabase {
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         // secure_delete écrase les octets supprimés : un élément effacé ne traîne pas dans le fichier.
         try execute("PRAGMA secure_delete = ON; PRAGMA journal_mode = TRUNCATE;")
-        try execute("CREATE TABLE IF NOT EXISTS vault (id TEXT PRIMARY KEY, content BLOB NOT NULL, state BLOB NOT NULL, blobs BLOB);")
+        try execute("CREATE TABLE IF NOT EXISTS vault (id TEXT PRIMARY KEY, content BLOB NOT NULL, state BLOB NOT NULL, blobs BLOB); CREATE TABLE IF NOT EXISTS snippets (id TEXT PRIMARY KEY, data BLOB NOT NULL);")
     }
 
     deinit { sqlite3_close(handle) }
@@ -93,7 +93,8 @@ final class ClipDatabase {
 
     func rowCount() throws -> Int {
         var count = 0
-        try run("SELECT count(*) FROM vault") { count = Int(sqlite3_column_int64($0, 0)) }
+        // Les snippets comptent aussi : remplacer la clé les rendrait illisibles.
+        try run("SELECT (SELECT count(*) FROM vault) + (SELECT count(*) FROM snippets)") { count = Int(sqlite3_column_int64($0, 0)) }
         return count
     }
 
@@ -114,7 +115,7 @@ final class ClipDatabase {
         return items.sorted { $0.usedAt > $1.usedAt }
     }
 
-    func wipe() throws { try execute("DELETE FROM vault; VACUUM;") }
+    func wipe() throws { try execute("DELETE FROM vault; DELETE FROM snippets; VACUUM;") }
 
     /// La version 1.0 écrivait l'historique en clair dans la table `clips`. Chiffre son contenu, puis efface l'original.
     private func migrate() throws {
@@ -180,6 +181,24 @@ final class ClipDatabase {
     func update(_ item: ClipItem) throws {
         try run("UPDATE vault SET state = ? WHERE id = ?", [try sealedState(item), item.id.uuidString])
     }
+
+    // MARK: Snippets
+
+    func loadSnippets() throws -> [Snippet] {
+        var snippets: [Snippet] = []
+        try run("SELECT id, data FROM snippets") { s in
+            guard let id = Self.string(s, 0).flatMap(UUID.init), let data = Self.data(s, 1),
+                  let snippet = try? self.open(Snippet.self, data, id, "snippet") else { return }
+            snippets.append(snippet)
+        }
+        return snippets.sorted { $0.usedAt > $1.usedAt }
+    }
+
+    func save(_ snippet: Snippet) throws {
+        try run("INSERT OR REPLACE INTO snippets VALUES (?,?)", [snippet.id.uuidString, try seal(snippet, snippet.id, "snippet")])
+    }
+
+    func deleteSnippet(_ id: UUID) throws { try run("DELETE FROM snippets WHERE id = ?", [id.uuidString]) }
 
     func delete(_ ids: [UUID]) throws {
         guard !ids.isEmpty else { return }

@@ -84,11 +84,13 @@ final class ToolSession: ObservableObject {
 
 @MainActor
 final class AppModel: ObservableObject {
-    enum Destination: Hashable { case history, tool(String) }
+    enum Destination: Hashable { case history, snippets, tool(String) }
 
     @Published var destination: Destination? = .history
     @Published var sidebarQuery = ""
     let clipboard = ClipboardService()
+    private(set) lazy var series = SeriesController(clipboard: clipboard)
+    @Published var selectedSnippet: UUID?
     private var sessions: [String: ToolSession] = [:]
 
     /// Ouvre la fenêtre principale. Fourni par AppDelegate.
@@ -107,6 +109,19 @@ final class AppModel: ObservableObject {
         let session = ToolSession(tool: tool)
         sessions[tool.id] = session
         return session
+    }
+
+    func newSnippet(text: String = "") {
+        guard clipboard.history.canSaveSnippets else { NSSound.beep(); return }
+        let snippet = Snippet(name: "", text: text)
+        clipboard.history.save(snippet)
+        edit(snippet)
+    }
+
+    func edit(_ snippet: Snippet) {
+        selectedSnippet = snippet.id
+        destination = .snippets
+        showWindow()
     }
 
     func open(toolID: String, text: String? = nil) {

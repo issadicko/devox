@@ -17,17 +17,22 @@ struct PanelView: View {
     @ObservedObject var model: PanelModel
     @ObservedObject var history: ClipHistory
     @ObservedObject private var preferences = Preferences.shared
+    @ObservedObject var series: SeriesController
     let perform: (PanelController.Action) -> Void
     @FocusState private var isSearching: Bool
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Image(systemName: model.mode == .transforms ? "wand.and.stars" : "magnifyingglass").font(.system(size: 17, weight: .medium)).foregroundStyle(.secondary)
-                TextField(prompt, text: $model.query)
-                    .textFieldStyle(.plain).font(.system(size: 18)).focused($isSearching)
-                if model.mode != .transforms { Picker("Mode", selection: $model.mode) {
+                Image(systemName: model.mode == .transforms ? "wand.and.stars" : model.mode == .fill ? "text.cursor" : "magnifyingglass").font(.system(size: 17, weight: .medium)).foregroundStyle(.secondary)
+                if model.mode == .fill {
+                    Text(model.filling?.title ?? "").font(.system(size: 18)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    TextField(prompt, text: $model.query).textFieldStyle(.plain).font(.system(size: 18)).focused($isSearching)
+                }
+                if PanelModel.Mode.tabs.contains(model.mode) { Picker("Mode", selection: $model.mode) {
                     Text("Copies").tag(PanelModel.Mode.clips)
+                    Text("Snippets").tag(PanelModel.Mode.snippets)
                     Text("Outils").tag(PanelModel.Mode.tools)
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize() }
@@ -38,6 +43,8 @@ struct PanelView: View {
             case .clips: clips
             case .tools: tools
             case .transforms: transforms
+            case .snippets: snippets
+            case .fill: if let snippet = model.filling { SnippetForm(model: model, snippet: snippet) }
             }
             Divider()
             footer
@@ -55,6 +62,8 @@ struct PanelView: View {
         case .clips: return "Chercher une copie"
         case .tools: return "Chercher un outil"
         case .transforms: return "Transformer avant de coller"
+        case .snippets: return "Chercher un snippet"
+        case .fill: return ""
         }
     }
 
@@ -74,6 +83,26 @@ struct PanelView: View {
         }
     }
 
+    private var snippets: some View {
+        let items = model.snippets
+        return VStack(spacing: 0) {
+            LockBanner(history: history)
+            if items.isEmpty {
+                message(history.snippets.isEmpty ? "Aucun snippet" : "Aucun résultat",
+                        history.snippets.isEmpty ? "Appuie sur ⌘N pour en écrire un, ou sur ⌘S depuis une copie." : "Essaie un autre mot.")
+            } else {
+                HStack(spacing: 0) {
+                    list(items) { index, snippet in SnippetRow(snippet: snippet, isSelected: index == model.selection, number: index + 1) }
+                    Divider()
+                    if items.indices.contains(model.selection) {
+                        let snippet = items[model.selection]
+                        CodeEditor(text: .constant(snippet.text), isEditable: false, highlights: snippet.fieldRanges, label: "Aperçu")
+                    } else { Color.clear }
+                }
+            }
+        }
+    }
+
     private var clips: some View {
         let items = model.clips
         return VStack(spacing: 0) {
@@ -85,7 +114,7 @@ struct PanelView: View {
             } else {
                 HStack(spacing: 0) {
                     list(items) { index, item in
-                        ClipRow(item: item, isSelected: index == model.selection, number: index + 1, history: history)
+                        ClipRow(item: item, isSelected: index == model.selection, number: index + 1, rank: series.series.rank(of: item.id), history: history)
                     }
                     Divider()
                     if items.indices.contains(model.selection) {
@@ -155,16 +184,25 @@ struct PanelView: View {
                 let item = model.clips.indices.contains(model.selection) ? model.clips[model.selection] : nil
                 if item?.kind == .image { if item?.workingText != nil { hint("⇧↩", "Texte de l'image") } } else { hint("⇧↩", "Texte brut") }
                 if item?.workingText != nil, item?.kind != .files { hint("⌘K", "Transformer") }
+                hint("⌥↩", "Série")
                 hint("⌘P", "Épingler")
-                hint("⌘⌫", "Supprimer")
                 if let item, let tool = item.toolID.flatMap(ToolCatalog.tool) { hint("⌘O", tool.name) }
             } else if model.mode == .transforms {
                 hint("↩", preferences.pastesDirectly && ClipboardService.canPaste ? "Coller le résultat" : "Copier le résultat")
+            } else if model.mode == .snippets {
+                let fields = model.snippets.indices.contains(model.selection) ? model.snippets[model.selection].fields : []
+                hint("↩", !fields.isEmpty ? "Remplir" : preferences.pastesDirectly && ClipboardService.canPaste ? "Coller" : "Copier")
+                hint("⌘E", "Modifier")
+                hint("⌘N", "Nouveau")
+            } else if model.mode == .fill {
+                hint("⇥", "Champ suivant")
+                hint("↩", preferences.pastesDirectly && ClipboardService.canPaste ? "Coller" : "Copier")
             } else {
                 hint("↩", "Ouvrir")
             }
             Spacer()
-            if model.mode == .transforms { hint("Échap", "Retour") } else { hint("⇥", model.mode == .clips ? "Outils" : "Copies") }
+            if !PanelModel.Mode.tabs.contains(model.mode) { hint("Échap", "Retour") }
+            else { hint("⇥", model.mode == .clips ? "Snippets" : model.mode == .snippets ? "Outils" : "Copies") }
         }
         .padding(.horizontal, 16).frame(height: 36)
     }

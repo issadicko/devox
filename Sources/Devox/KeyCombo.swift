@@ -10,6 +10,9 @@ struct KeyCombo: Codable, Equatable {
     static let history = KeyCombo(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(controlKey | optionKey))
     static let tools = KeyCombo(keyCode: UInt32(kVK_ANSI_D), modifiers: UInt32(controlKey | optionKey))
 
+    static let series = KeyCombo(keyCode: UInt32(kVK_ANSI_S), modifiers: UInt32(controlKey | optionKey))
+    static let next = KeyCombo(keyCode: UInt32(kVK_ANSI_N), modifiers: UInt32(controlKey | optionKey))
+
     init(keyCode: UInt32, modifiers: UInt32) { self.keyCode = keyCode; self.modifiers = modifiers }
 
     /// `nil` sans ⌘, ⌃ ou ⌥ : le raccourci volerait une touche de frappe normale.

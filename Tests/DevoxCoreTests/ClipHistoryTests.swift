@@ -128,6 +128,31 @@ private final class MemoryKeyStore: KeyStore {
         #expect(history.lock == nil && ClipHistory(url: url, keys: keys).items.map(\.text) == ["nouveau"])
     }
 
+    @Test func snippetsAreEncryptedAndSurviveClearing() throws {
+        let history = ClipHistory(url: url, keys: keys)
+        add(history, "copie")
+        var snippet = Snippet(name: "Réponse-privée", text: "corps-du-snippet", now: Date(timeIntervalSince1970: 1))
+        history.save(snippet)
+        snippet.text = "corps-modifie"
+        history.save(snippet)
+        history.save(Snippet(name: "Autre", text: "b", now: Date(timeIntervalSince1970: 2)))
+        history.markUsed(snippet: snippet.id, now: Date(timeIntervalSince1970: 3))
+        history.clear(includingPinned: true)
+        #expect(try !fileContains("corps-") && !fileContains("privée"))
+        let reloaded = ClipHistory(url: url, keys: keys)
+        #expect(reloaded.lock == nil && reloaded.items.isEmpty)
+        #expect(reloaded.snippets.map(\.text) == ["corps-modifie", "b"])
+        reloaded.deleteSnippet(snippet.id)
+        #expect(ClipHistory(url: url, keys: keys).snippets.map(\.name) == ["Autre"])
+
+        // Un historique vide ne doit pas faire croire qu'une nouvelle clé est sans danger.
+        keys.key = nil
+        let locked = ClipHistory(url: url, keys: keys)
+        #expect(locked.lock == .unreadable && keys.key == nil && !locked.canSaveSnippets)
+        locked.save(snippet)
+        #expect(locked.snippets.isEmpty)
+    }
+
     @Test func deletedRowLeavesTheFile() throws {
         let history = ClipHistory(url: url, keys: keys)
         add(history, "a")

@@ -17,7 +17,7 @@ struct SettingsView: View {
         }
         .tint(Theme.control)
         .padding(.top, 12)
-        .frame(width: 520, height: 540)
+        .frame(width: 520, height: 620)
     }
 
     private var general: some View {
@@ -25,8 +25,11 @@ struct SettingsView: View {
             Section("Raccourcis") {
                 LabeledContent("Ouvrir l'historique") { ShortcutRecorder(combo: $preferences.historyShortcut) }
                 LabeledContent("Ouvrir les outils") { ShortcutRecorder(combo: $preferences.toolsShortcut) }
-                if preferences.historyShortcut == preferences.toolsShortcut {
-                    Text("Les deux raccourcis sont identiques. Seul l'historique s'ouvrira.").foregroundStyle(Theme.bad)
+                LabeledContent("Commencer ou finir une série") { ShortcutRecorder(combo: $preferences.seriesShortcut) }
+                LabeledContent("Coller la copie suivante") { ShortcutRecorder(combo: $preferences.nextShortcut) }
+                let combos = [preferences.historyShortcut, preferences.toolsShortcut, preferences.seriesShortcut, preferences.nextShortcut]
+                if Set(combos.map(\.label)).count < combos.count {
+                    Text("Deux raccourcis sont identiques. Un seul des deux marchera.").foregroundStyle(Theme.bad)
                 }
             }
             Section("Collage") {

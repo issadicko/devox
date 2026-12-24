@@ -23,6 +23,8 @@ public final class ClipHistory: ObservableObject {
     }
 
     @Published public private(set) var items: [ClipItem] = []
+    /// Du plus récemment utilisé au plus ancien.
+    @Published public private(set) var snippets: [Snippet] = []
     /// Dernière erreur de stockage, à montrer à l'utilisateur.
     @Published public private(set) var storageError: String?
 
@@ -68,11 +70,12 @@ public final class ClipHistory: ObservableObject {
                 else { key = try keys.create() }
             } catch { lock = .denied(error.localizedDescription); return }
 
-            let stored = try database.unlock(key)
-            if rows > 0, stored.isEmpty { lock = .unreadable; return }
+            let stored = try database.unlock(key), storedSnippets = try database.loadSnippets()
+            if rows > 0, stored.isEmpty, storedSnippets.isEmpty { lock = .unreadable; return }
             lock = nil
             storageError = nil
             self.database = database
+            snippets = storedSnippets
             let known = Set(stored.map(\.fingerprint)), pending = items.filter { !known.contains($0.fingerprint) }
             for item in pending where !item.isSecret { try database.insert(item, memoryBlobs.removeValue(forKey: item.id) ?? .init()) }
             items = (pending + stored).sorted { $0.usedAt > $1.usedAt }
@@ -88,6 +91,35 @@ public final class ClipHistory: ObservableObject {
             try ClipDatabase(url: url).wipe()
         }
         unlock()
+    }
+
+    // MARK: Snippets
+
+    /// Un snippet perdu au redémarrage serait pire qu'un refus : rien ne s'enregistre tant que l'historique est verrouillé.
+    public var canSaveSnippets: Bool { database != nil }
+
+    /// Crée ou modifie un snippet.
+    public func save(_ snippet: Snippet) {
+        guard let database else { return }
+        attempt {
+            try database.save(snippet)
+            if let index = snippets.firstIndex(where: { $0.id == snippet.id }) { snippets[index] = snippet } else { snippets.insert(snippet, at: 0) }
+        }
+    }
+
+    public func markUsed(snippet id: UUID, now: Date = Date()) {
+        guard var snippet = snippets.first(where: { $0.id == id }) else { return }
+        snippet.usedAt = now
+        save(snippet)
+        snippets.sort { $0.usedAt > $1.usedAt }
+    }
+
+    public func deleteSnippet(_ id: UUID) {
+        guard let database else { return }
+        attempt {
+            try database.deleteSnippet(id)
+            snippets.removeAll { $0.id == id }
+        }
     }
 
     private func attempt(_ work: () throws -> Void) {

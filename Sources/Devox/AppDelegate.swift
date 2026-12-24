@@ -21,8 +21,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         model.clipboard.start()
 
         let preferences = Preferences.shared
-        preferences.$historyShortcut.sink { [weak self] in self?.register(1, $0, .clips) }.store(in: &subscriptions)
-        preferences.$toolsShortcut.sink { [weak self] in self?.register(2, $0, .tools) }.store(in: &subscriptions)
+        preferences.$historyShortcut.sink { [weak self] in self?.register(1, $0) { self?.panel.toggle(.clips) } }.store(in: &subscriptions)
+        preferences.$toolsShortcut.sink { [weak self] in self?.register(2, $0) { self?.panel.toggle(.tools) } }.store(in: &subscriptions)
+        preferences.$seriesShortcut.sink { [weak self] in self?.register(3, $0) { self?.model.series.toggleCollecting() } }.store(in: &subscriptions)
+        preferences.$nextShortcut.sink { [weak self] in self?.register(4, $0) { self?.model.series.pasteNext() } }.store(in: &subscriptions)
+        model.series.$series.sink { [weak self] in self?.showSeries($0) }.store(in: &subscriptions)
         preferences.$appearance.sink {
             NSApp.appearance = $0 == "dark" ? NSAppearance(named: .darkAqua) : $0 == "light" ? NSAppearance(named: .aqua) : nil
         }.store(in: &subscriptions)
@@ -34,8 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
     }
 
-    private func register(_ id: UInt32, _ combo: KeyCombo, _ mode: PanelModel.Mode) {
-        let accepted = HotKeyCenter.shared.register(id: id, combo: combo) { [weak self] in self?.panel.toggle(mode) }
+    private func register(_ id: UInt32, _ combo: KeyCombo, _ action: @escaping () -> Void) {
+        let accepted = HotKeyCenter.shared.register(id: id, combo: combo, action: action)
         guard !accepted else { return }
         // Reporté : cette fonction s'exécute pendant une mise à jour de l'interface.
         DispatchQueue.main.async {
@@ -44,6 +47,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             alert.informativeText = "Choisis-en un autre dans les réglages de Devox."
             alert.runModal()
         }
+    }
+
+    /// Affiche dans la barre de menus le nombre de copies à coller.
+    private func showSeries(_ series: PasteSeries) {
+        statusItem.length = series.isActive ? NSStatusItem.variableLength : NSStatusItem.squareLength
+        statusItem.button?.imagePosition = series.isActive ? .imageLeading : .imageOnly
+        statusItem.button?.title = series.isActive ? "\(series.remaining)" : ""
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -79,6 +89,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         menu.addItem(item("Outils", #selector(openToolsPanel)))
         menu.addItem(item("Ouvrir la fenêtre", #selector(openWindow)))
         menu.addItem(.separator())
+        let series = model.series.series
+        menu.addItem(item(series.isCollecting ? "Finir la série" : "Commencer une série", #selector(toggleSeries)))
+        if series.isActive { menu.addItem(item("Abandonner la série", #selector(clearSeries))) }
+        menu.addItem(.separator())
         menu.addItem(item("Mettre en pause", #selector(togglePause)))
         menu.addItem(item("Réglages…", #selector(openSettings), ","))
         menu.addItem(.separator())
@@ -102,6 +116,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     @objc private func openHistoryPanel() { panel.show(.clips) }
     @objc private func openToolsPanel() { panel.show(.tools) }
+    @objc private func toggleSeries() { model.series.toggleCollecting() }
+    @objc private func clearSeries() { model.series.clear() }
     @objc private func openWindow() { showMainWindow() }
     @objc private func openSettings() { showSettings() }
     @objc private func togglePause() { Preferences.shared.isPaused.toggle() }

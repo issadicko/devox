@@ -4,7 +4,7 @@
 
 [![Tests](https://github.com/issadicko/devox/actions/workflows/tests.yml/badge.svg)](https://github.com/issadicko/devox/actions/workflows/tests.yml)
 
-Devox est une app macOS de barre de menus. Elle réunit 31 outils de développeur et un historique du presse-papiers.
+Devox est une app macOS de barre de menus. Elle réunit 31 outils de développeur, un historique du presse-papiers et des snippets.
 
 Aucun outil n'appelle le réseau. Le JWT ou le JSON que tu colles reste sur ton Mac.
 
@@ -45,24 +45,44 @@ L'icône `{ }` apparaît dans la barre de menus. Un clic gauche ouvre les copies
 | --- | --- |
 | ⌃⌥V | Ouvrir les copies |
 | ⌃⌥D | Ouvrir les outils |
+| ⌃⌥S | Commencer ou finir une série |
+| ⌃⌥N | Coller la copie suivante de la série |
 | ↑ ↓ | Choisir une ligne |
 | ↩ | Coller la copie ou ouvrir l'outil |
 | ⇧↩ | Coller sans mise en forme, ou coller le texte lu dans une image |
 | ⌘K | Transformer la copie avant de la coller |
 | ⌘1 à ⌘9 | Prendre directement une des neuf premières lignes |
+| ⌥↩ | Ajouter la copie à la série, ou l'en retirer |
+| ⌘S | Garder la copie comme snippet |
 | ⌘P | Épingler la copie |
 | ⌘⌫ | Supprimer la copie |
 | ⌘O | Ouvrir la copie dans l'outil adapté |
-| ⇥ | Passer des copies aux outils |
+| ⇥ | Passer des copies aux snippets, puis aux outils |
 | Échap | Vider la recherche, puis fermer |
 
-Les deux premiers raccourcis se changent dans les réglages.
+Les quatre premiers raccourcis se changent dans les réglages.
 
 ### Reprendre une ancienne copie
 
 L'historique garde les textes, les liens, les images, les fichiers et les couleurs. Par défaut, il garde 500 éléments pendant 30 jours. Les éléments épinglés échappent à ces deux limites.
 
 Devox reconnaît le contenu copié. Copie un JSON, ouvre le panneau, puis appuie sur ⌘O : le JSON s'ouvre dans l'outil JSON.
+
+### Coller en série
+
+Tu dois remplir un formulaire de cinq champs ? Appuie sur ⌃⌥S, copie les cinq valeurs, puis appuie encore sur ⌃⌥S. Dans le formulaire, chaque ⌃⌥N colle la valeur suivante. La barre de menus affiche le nombre de valeurs restantes.
+
+Tu peux aussi choisir d'anciennes copies : dans le panneau, ⌥↩ leur donne un numéro d'ordre. Une copie marquée confidentielle n'entre jamais dans une série.
+
+### Garder des snippets
+
+Un snippet est un texte que tu colles souvent. Il ne disparaît pas quand tu vides l'historique, et il est chiffré comme lui. Écris `{nom}` là où le texte change :
+
+```
+Bonjour {prénom}, je reviens vers toi au sujet de {sujet=la facture}.
+```
+
+Devox demande `prénom` et `sujet` au moment de coller. `la facture` est la valeur de départ. Devox remplit seul `{date}`, `{date-iso}`, `{heure}`, `{uuid}` et `{presse-papiers}`. Les écritures `${x}` et `{{x}}` restent telles quelles, car beaucoup de scripts et de modèles les utilisent.
 
 ### Transformer avant de coller
 
@@ -143,7 +163,7 @@ SIGN_IDENTITY="Apple Development: …" ./Scripts/build-app.sh
 ## Confidentialité
 
 - L'historique est dans `~/Library/Application Support/Devox/history.sqlite`. Son contenu est chiffré en AES-256-GCM, textes, images et noms d'apps compris. La clé est dans ton Trousseau.
-- Sans cette clé, l'historique est définitivement illisible. Une copie du fichier sur un autre Mac ne sert à rien.
+- Sans cette clé, l'historique et les snippets sont définitivement illisibles. Une copie du fichier sur un autre Mac ne sert à rien.
 - Le chiffrement protège le fichier. Il ne protège pas d'un programme qui contrôle déjà ta session ouverte.
 - Un historique de la version 1.0, écrit en clair, est chiffré au premier lancement. Une sauvegarde Time Machine antérieure garde l'ancien fichier en clair.
 - Les clés d'API, les tokens et les mots de passe que Devox reconnaît restent en mémoire. Ils disparaissent quand tu quittes l'app.
@@ -179,7 +199,7 @@ Le script crée le `.dmg` et son empreinte dans `dist`. Avec un certificat « De
 | Dossier | Contenu |
 | --- | --- |
 | `Sources/DevoxCore/Tools` | Les outils : des fonctions pures, sans interface |
-| `Sources/DevoxCore/Clipboard` | L'historique, son stockage SQLite et la détection de contenu |
+| `Sources/DevoxCore/Clipboard` | L'historique, les snippets, les séries, le stockage SQLite et la détection de contenu |
 | `Sources/Devox` | L'interface AppKit et SwiftUI, les raccourcis et la surveillance du presse-papiers |
 | `Tests` | Les tests des outils, de l'historique et du presse-papiers |
 | `Scripts` | La construction de l'app et le dessin de l'icône |

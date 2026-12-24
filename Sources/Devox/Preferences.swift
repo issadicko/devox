@@ -19,6 +19,9 @@ final class Preferences: ObservableObject {
     @Published var historyShortcut: KeyCombo { didSet { save(historyShortcut, "historyShortcut") } }
     @Published var toolsShortcut: KeyCombo { didSet { save(toolsShortcut, "toolsShortcut") } }
 
+    @Published var seriesShortcut: KeyCombo { didSet { save(seriesShortcut, "seriesShortcut") } }
+    @Published var nextShortcut: KeyCombo { didSet { save(nextShortcut, "nextShortcut") } }
+
     private init() {
         store.register(defaults: [
             "appearance": "system", "readsImages": true, "maxItems": 500, "maxAgeDays": 30, "pastesDirectly": true, "favorites": ["json", "uuid", "password"],
@@ -39,6 +42,8 @@ final class Preferences: ObservableObject {
         }
         historyShortcut = combo("historyShortcut", .history)
         toolsShortcut = combo("toolsShortcut", .tools)
+        seriesShortcut = combo("seriesShortcut", .series)
+        nextShortcut = combo("nextShortcut", .next)
     }
 
     private func save(_ combo: KeyCombo, _ key: String) { store.set(try? JSONEncoder().encode(combo), forKey: key) }
