@@ -4,7 +4,7 @@
 
 [![Tests](https://github.com/issadicko/devox/actions/workflows/tests.yml/badge.svg)](https://github.com/issadicko/devox/actions/workflows/tests.yml)
 
-Devox est une app macOS de barre de menus. Elle réunit 29 outils de développeur et un historique du presse-papiers.
+Devox est une app macOS de barre de menus. Elle réunit 31 outils de développeur et un historique du presse-papiers.
 
 Aucun outil n'appelle le réseau. Le JWT ou le JSON que tu colles reste sur ton Mac.
 
@@ -66,7 +66,7 @@ Devox reconnaît le contenu copié. Copie un JSON, ouvre le panneau, puis appuie
 
 ### Transformer avant de coller
 
-Choisis une copie, puis appuie sur ⌘K. Devox propose des transformations adaptées au contenu, avec un aperçu du résultat. Un JSON peut devenir compact ou passer en YAML. Trois lignes peuvent devenir `'a', 'b', 'c'` pour une requête SQL. Appuie sur ↩ pour coller le résultat.
+Choisis une copie, puis appuie sur ⌘K. Devox propose des transformations adaptées au contenu, avec un aperçu du résultat. Un JSON peut devenir compact ou passer en YAML. Une commande cURL peut devenir du JavaScript, du Python ou du Java. Trois lignes peuvent devenir `'a', 'b', 'c'` pour une requête SQL. Appuie sur ↩ pour coller le résultat.
 
 ### Lire le texte d'une image
 
@@ -92,6 +92,7 @@ SIGN_IDENTITY="Apple Development: …" ./Scripts/build-app.sh
 | XML | Valide, indente ou compacte un XML ou un SVG. |
 | SQL | Met en forme une requête SQL. La syntaxe n'est pas vérifiée. |
 | JSON → YAML | Convertit un JSON en YAML. |
+| YAML → JSON | Convertit un YAML en JSON. Plusieurs documents deviennent un tableau. |
 | JSON → Types | Déduit les types TypeScript, Swift, Kotlin ou Java d'un exemple JSON. |
 | CSV ↔ JSON | Convertit un CSV avec en-tête en JSON, et l'inverse. |
 
@@ -135,6 +136,7 @@ SIGN_IDENTITY="Apple Development: …" ./Scripts/build-app.sh
 | Cron | Explique une expression cron et liste ses 5 prochaines exécutions. |
 | Couleur | Convertit HEX, RGB, HSL et OKLCH, et mesure le contraste WCAG. |
 | Analyser une URL | Découpe une URL et décode chacun de ses paramètres. |
+| cURL → code | Convertit une commande cURL en JavaScript, Python ou Java. La requête n'est pas envoyée. |
 | Sous-réseau IPv4 | Calcule la plage d'adresses, le masque et la taille d'un bloc CIDR. |
 | Droits chmod | Convertit des droits Unix entre 755 et rwxr-xr-x. |
 

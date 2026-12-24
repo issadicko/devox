@@ -104,6 +104,7 @@ enum Highlighter {
         .yaml: [
             rule(#"(?<=[:\-] )-?\d+(\.\d+)?$"#, Theme.syntaxNumber, .anchorsMatchLines), rule(#"\b(true|false|null)$"#, Theme.syntaxKeyword, .anchorsMatchLines),
             rule(#""(?:[^"\\\n]|\\.)*+""#, Theme.syntaxString), rule(#"^[\s-]*("[^"\n]*"|[^\s:"][^:\n]*)(?=:)"#, Theme.syntaxKey, .anchorsMatchLines),
+            rule(#"(?<=^|\s)#.*$"#, Theme.syntaxComment, .anchorsMatchLines),
         ],
         .xml: [
             rule(#"</?[\w:.-]+|/?>"#, Theme.syntaxKey), rule(#"\s[\w:.-]+(?==["'])"#, Theme.syntaxNumber),
@@ -117,7 +118,7 @@ enum Highlighter {
         ],
         .code: [
             rule(#"\b(string|number|boolean|unknown|null|String|Int|Long|Double|Bool|Boolean|Any|Object|List|long|double)\b"#, Theme.syntaxNumber),
-            rule(#"\b(export|interface|type|struct|let|enum|case|data|class|val|public|record|typealias|Codable|CodingKey|CodingKeys)\b"#, Theme.syntaxKeyword),
+            rule(#"\b(export|interface|type|struct|let|enum|case|data|class|val|public|record|typealias|const|await|import|from|new|None|True|False|true|false|null|Codable|CodingKey|CodingKeys)\b"#, Theme.syntaxKeyword),
             rule(#"@\w+"#, Theme.syntaxKey), rule(#""(?:[^"\\\n]|\\.)*+""#, Theme.syntaxString), rule(#"^//.*$"#, Theme.syntaxComment, .anchorsMatchLines),
         ],
     ]

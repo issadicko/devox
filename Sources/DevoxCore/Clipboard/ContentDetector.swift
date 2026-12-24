@@ -15,6 +15,9 @@ public enum ContentDetector {
         }
         if matches(#"^(select\s.+\sfrom|insert\s+into|update\s+\S+\s+set|delete\s+from|create\s+(table|index|view)|alter\s+table|with\s+\S+\s+as\s*\()"#)
             || matches(#"^select\s[\s\S]+?\sfrom\s"#) { return "sql" }
+        if matches(#"^(\$ )?curl\s"#), (try? Curl.parse(text)) != nil { return "curl" }
+        // « Nom: Ada » sur deux lignes peut être un e-mail ou des en-têtes HTTP. Une clé suivie d'un bloc est bien du YAML.
+        if matches(#"(^|\n)[ ]*[\w."/-]+:[ ]*\n+[ ]*(- |[\w."/-]+:(\s|$))"#), (try? YAML.parse(text)) != nil { return "yaml-json" }
         guard text.count <= 4096, !text.contains("\n") else { return nil }
         if matches(#"^(bearer )?eyJ[\w-]+\.[\w-]+\.[\w-]*$"#) { return "jwt" }
         if matches(#"^https?://\S+\?\S+=\S*$"#) { return "url-parse" }
@@ -43,6 +46,8 @@ public enum SecretDetector {
         #"\beyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]+"#,
         #"(?i)\b[\w]*(password|passwd|secret|api_?key|access_?token)[\w]*["']?\s*[=:]\s*["']?[^\s"'(){}<>]{8,}+(?!\()"#,
         #"://[^/\s:@]+:[^/\s:@]+@"#,
+        #"(?i)authorization["']?\s*[:,]\s*["']?(bearer|basic|token)\s+[\w.~+/=-]{8,}"#,
+        #"(?i)\bcurl\s(.|\n)*?\s(-u|--user)\s*["']?[^\s:"']+:[^\s"']+"#,
     ].joined(separator: "|"))
 
     public static func containsSecret(_ text: String) -> Bool {

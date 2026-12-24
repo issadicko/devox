@@ -9,6 +9,8 @@ struct ToolView: View {
     @ObservedObject private var preferences = Preferences.shared
 
     private var tool: Tool { session.tool }
+    /// Un token collé dans une commande cURL se retrouve dans le code produit.
+    private var isSensitive: Bool { tool.isSensitive || SecretDetector.containsSecret(session.input) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -56,14 +58,14 @@ struct ToolView: View {
                     Button { save(data) } label: { Label("Enregistrer", systemImage: "square.and.arrow.down") }
                     CopyButton(title: "Copier") { model.clipboard.copy(image: data) }
                 } else if let text = session.result?.copyText, !text.isEmpty {
-                    CopyButton(title: "Copier") { model.clipboard.copy(text, sensitive: tool.isSensitive) }.keyboardShortcut("c", modifiers: [.command, .shift])
+                    CopyButton(title: "Copier") { model.clipboard.copy(text, sensitive: isSensitive) }.keyboardShortcut("c", modifiers: [.command, .shift])
                 }
             }
             if let error = session.error { Banner(text: error, tone: .bad) }
             Group {
                 switch session.result?.body {
                 case .text(let text, let syntax): CodeEditor(text: .constant(text), syntax: syntax, isEditable: false, label: "Résultat")
-                case .rows(let rows): RowsView(rows: rows, swatch: session.result?.swatch) { model.clipboard.copy($0, sensitive: tool.isSensitive) }
+                case .rows(let rows): RowsView(rows: rows, swatch: session.result?.swatch) { model.clipboard.copy($0, sensitive: isSensitive) }
                 case .image(let data):
                     if let image = NSImage(data: data) {
                         Image(nsImage: image).interpolation(.none).resizable().aspectRatio(contentMode: .fit)

@@ -170,6 +170,13 @@ public enum ToolCatalog {
              sample: #"{"services":{"web":{"image":"nginx:1.27","ports":["8080:80"],"environment":{"DEBUG":"no","PAYS":"NO"}}}}"#) { input, _ in
             .text(YAMLWriter.write(try JSONValue.parse(input)), .yaml)
         },
+        Tool("yaml-json", "YAML → JSON", "Convertit un YAML en JSON. Plusieurs documents deviennent un tableau.", .format, symbol: "list.bullet.rectangle",
+             keywords: "convertir kubernetes docker compose yml", interface: .transform(input: .yaml), options: [indentation],
+             sample: "defaut: &defaut\n  image: nginx:1.27\n  relance: true\nservices:\n  web:\n    <<: *defaut\n    ports: [8080, \"443:443\"]\n  # pays en ISO\n  pays: NO\n  message: |\n    Bonjour\n    Ouaga\n") { input, o in
+            let documents = try YAML.parse(input)
+            let value = documents.count == 1 ? documents[0] : .array(documents)
+            return .text(value.serialized(indent: indent(o)), .json, note: documents.count > 1 ? "\(documents.count) documents" : nil)
+        },
         Tool("json-types", "JSON → Types", "Déduit les types TypeScript, Swift, Kotlin ou Java d'un exemple JSON.", .format,
              symbol: "shippingbox", keywords: "interface struct data class record codable generer code dto", interface: .transform(input: .json),
              options: [.choice("lang", "Langage", [("typescript", "TypeScript"), ("swift", "Swift"), ("kotlin", "Kotlin"), ("java", "Java")]),
@@ -335,6 +342,13 @@ public enum ToolCatalog {
         },
         Tool("url-parse", "Analyser une URL", "Découpe une URL et décode chacun de ses paramètres.", .time, symbol: "link", keywords: "query params parse",
              sample: "https://api.exemple.com:8443/v1/recherche?q=caf%C3%A9&page=2&tri=date#resultats") { input, _ in .rows(try URLInspector.rows(input)) },
+        Tool("curl", "cURL → code", "Convertit une commande cURL en JavaScript, Python ou Java. La requête n'est pas envoyée.", .time, symbol: "terminal",
+             keywords: "http api fetch requests httpclient request convertir",
+             options: [.choice("lang", "Langage", [("javascript", "JavaScript"), ("python", "Python"), ("java", "Java")])],
+             sample: "curl https://api.exemple.com/v1/clients \\\n  -H 'Content-Type: application/json' \\\n  -H 'Accept: application/json' \\\n  -d '{\"nom\": \"Ada\", \"ville\": \"Ouagadougou\", \"actif\": true}'") { input, o in
+            let (code, notes) = try Curl.generate(input, language: Curl.Language(rawValue: o["lang"]) ?? .javascript)
+            return .text(code, .code, note: notes.isEmpty ? nil : notes.joined(separator: " "))
+        },
         Tool("cidr", "Sous-réseau IPv4", "Calcule la plage d'adresses, le masque et la taille d'un bloc CIDR.", .time, symbol: "network",
              keywords: "ip cidr masque subnet reseau", sample: "10.0.12.0/22") { input, _ in .rows(try Subnet.rows(input)) },
         Tool("chmod", "Droits chmod", "Convertit des droits Unix entre 755 et rwxr-xr-x.", .time, symbol: "lock.open", keywords: "permissions unix octal",
