@@ -6,7 +6,7 @@ import SwiftUI
 
 @MainActor
 final class PanelModel: ObservableObject {
-    enum Mode { case clips, tools }
+    enum Mode { case clips, tools, transforms }
 
     @Published var mode = Mode.clips { didSet { if mode != oldValue { query = ""; selection = 0 } } }
     @Published var query = "" { didSet { if query != oldValue { selection = 0 } } }
@@ -20,7 +20,31 @@ final class PanelModel: ObservableObject {
     /// Outil qui correspond au dernier texte copié.
     private(set) var suggestedToolID: String?
 
+    /// Copie en cours de transformation.
+    private(set) var source: ClipItem?
+    /// Transformations possibles pour `source`, calculées une fois à l'ouverture.
+    private var available: [Transform] = []
+    private var previous: (query: String, filter: ClipHistory.Filter, selection: Int)?
+
     init(app: AppModel) { self.app = app }
+
+    func startTransform(_ item: ClipItem) {
+        guard let text = item.workingText, item.kind != .files else { NSSound.beep(); return }
+        previous = (query, filter, selection)
+        source = item
+        available = Transform.available(for: text, toolID: item.toolID)
+        mode = .transforms
+    }
+
+    /// Revient à la liste, sur la même copie.
+    func endTransform() {
+        mode = .clips
+        source = nil
+        if let previous { (query, filter) = (previous.query, previous.filter); selection = previous.selection }
+        previous = nil
+    }
+
+    var transforms: [Transform] { available.filter { query.isEmpty || $0.matches(query) } }
 
     var clips: [ClipItem] { history.search(query, filter: filter) }
     var tools: [Tool] {
@@ -34,10 +58,17 @@ final class PanelModel: ObservableObject {
         var seen = Set<String>()
         return (first.compactMap(ToolCatalog.tool) + found).filter { seen.insert($0.id).inserted }
     }
-    var count: Int { mode == .clips ? clips.count : tools.count }
+    var count: Int {
+        switch mode {
+        case .clips: return clips.count
+        case .tools: return tools.count
+        case .transforms: return transforms.count
+        }
+    }
 
     func prepare(_ mode: Mode) {
         self.mode = mode
+        source = nil; previous = nil
         query = ""; filter = .all; selection = 0
         suggestedToolID = history.items.first.flatMap(\.toolID)
         opening += 1
@@ -121,11 +152,13 @@ final class PanelController: NSObject, NSWindowDelegate {
         if let editor = panel.firstResponder as? NSTextView, editor.hasMarkedText() { return false }
         let command = event.modifierFlags.contains(.command)
         switch Int(event.keyCode) {
-        case kVK_Escape: if model.query.isEmpty { close() } else { model.query = "" }
+        case kVK_Escape:
+            if !model.query.isEmpty { model.query = "" } else if model.mode == .transforms { model.endTransform() } else { close() }
         case kVK_UpArrow: model.move(-1)
         case kVK_DownArrow: model.move(1)
         case kVK_PageUp: model.move(-8)
         case kVK_PageDown: model.move(8)
+        case kVK_Tab where model.mode == .transforms: break
         case kVK_Tab: model.mode = model.mode == .clips ? .tools : .clips
         case kVK_Return, kVK_ANSI_KeypadEnter: perform(.activate(model.selection, plain: event.modifierFlags.contains(.shift)))
         case kVK_Delete where command && model.mode == .clips:
@@ -138,6 +171,7 @@ final class PanelController: NSObject, NSWindowDelegate {
             let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
             if let index = digits.firstIndex(of: Int(event.keyCode)) { perform(.activate(index, plain: false)); return true }
             switch event.charactersIgnoringModifiers?.lowercased() {
+            case "k" where model.mode == .clips: if let item = selectedClip { model.startTransform(item) }
             case "p" where model.mode == .clips: pinSelected()
             case "o" where model.mode == .clips:
                 if let item = selectedClip, let tool = item.toolID { close(); app.open(toolID: tool, text: item.text) }
@@ -165,6 +199,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         case .close: close()
         case .settings: close(); app.showSettings()
         case .activate(let index, let plain):
+            if model.mode == .transforms { pasteTransform(index); return }
             if model.mode == .tools {
                 let tools = model.tools
                 guard tools.indices.contains(index) else { return }
@@ -176,12 +211,36 @@ final class PanelController: NSObject, NSWindowDelegate {
             }
             let clips = model.clips
             guard clips.indices.contains(index) else { return }
-            app.clipboard.restore(clips[index], plainText: plain)
-            close()
-            guard Preferences.shared.pastesDirectly, ClipboardService.canPaste else { toast.show("Copié"); return }
+            let clip = clips[index]
+            if plain, clip.kind == .image {
+                // Une image sans texte n'a rien à coller sous cette forme.
+                guard let text = clip.workingText else {
+                    toast.show(clip.recognizedText == nil ? "Texte pas encore lu" : "Aucun texte dans l'image", symbol: "exclamationmark.circle.fill")
+                    return
+                }
+                app.clipboard.copy(text)
+            } else {
+                app.clipboard.restore(clip, plainText: plain)
+            }
+            pasteAndClose()
+        }
+    }
+
+    private func pasteTransform(_ index: Int) {
+        let transforms = model.transforms
+        guard let source = model.source, let text = source.workingText, transforms.indices.contains(index) else { return }
+        do {
+            // Le résultat d'un secret reste un secret.
+            app.clipboard.copy(try transforms[index].apply(text), sensitive: source.isSecret)
+            pasteAndClose()
+        } catch { toast.show(error.localizedDescription, symbol: "xmark.circle.fill") }
+    }
+
+    private func pasteAndClose() {
+        close()
+        guard Preferences.shared.pastesDirectly, ClipboardService.canPaste else { toast.show("Copié"); return }
             // Laisse le focus revenir à l'app active.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { ClipboardService.sendPaste() }
-        }
     }
 }
 
@@ -191,10 +250,10 @@ final class Toast {
     private var panel: NSPanel?
     private var task: Task<Void, Never>?
 
-    func show(_ text: String) {
+    func show(_ text: String, symbol: String = "checkmark.circle.fill") {
         task?.cancel()
         panel?.orderOut(nil)
-        let view = NSHostingView(rootView: Label(text, systemImage: "checkmark.circle.fill").font(.system(size: 14, weight: .medium))
+        let view = NSHostingView(rootView: Label(text, systemImage: symbol).font(.system(size: 14, weight: .medium))
             .padding(.horizontal, 18).padding(.vertical, 11).background(.regularMaterial, in: Capsule()).padding(12))
         let panel = NSPanel(contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
         panel.isOpaque = false

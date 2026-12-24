@@ -113,6 +113,7 @@ struct ClipRow: View {
 struct ClipPreview: View {
     let item: ClipItem
     @ObservedObject var history: ClipHistory
+    @ObservedObject var clipboard: ClipboardService
     @State private var isRevealed = false
     private static let limit = 60_000
 
@@ -126,6 +127,12 @@ struct ClipPreview: View {
             details.padding(.horizontal, 14).padding(.vertical, 9)
         }
         .onChange(of: item.id) { isRevealed = false }
+        .task(id: item.id) {
+            guard item.kind == .image, item.recognizedText == nil, Preferences.shared.readsImages else { return }
+            // Parcourir la liste au clavier ne doit pas lancer une lecture par image survolée.
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { clipboard.readText(in: item) }
+        }
     }
 
     private var secret: some View {
@@ -141,9 +148,19 @@ struct ClipPreview: View {
     @ViewBuilder private var content: some View {
         switch item.kind {
         case .image:
-            if let image = IconCache.image(item, history) {
-                Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: image.size.width, maxHeight: image.size.height).padding(16)
+            VStack(spacing: 0) {
+                if let image = IconCache.image(item, history) {
+                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
+                        .frame(maxWidth: image.size.width, maxHeight: image.size.height).padding(16).frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                if let text = item.workingText {
+                    Divider()
+                    CodeEditor(text: .constant(text), isEditable: false, label: "Texte lu dans l'image").frame(height: 120)
+                } else if clipboard.reading.contains(item.id) {
+                    Text("Lecture du texte…").font(.callout).foregroundStyle(.secondary).padding(.bottom, 10)
+                } else if item.recognizedText == nil, !Preferences.shared.readsImages {
+                    Button("Lire le texte") { clipboard.readText(in: item) }.padding(.bottom, 10)
+                }
             }
         case .color:
             VStack(spacing: 12) {
@@ -225,6 +242,7 @@ struct HistoryView: View {
         let items = history.search(query, filter: filter)
         let selected = items.first { $0.id == selection } ?? items.first
         VStack(spacing: 0) {
+            LockBanner(history: history)
             if let error = history.storageError { Banner(text: error, tone: .bad) }
             if model.clipboard.isAccessDenied {
                 Banner(text: "macOS bloque la lecture du presse-papiers. Autorise Devox dans Réglages Système > Confidentialité et sécurité.", tone: .bad)
@@ -250,22 +268,23 @@ struct HistoryView: View {
                     if let selected {
                         VStack(spacing: 0) {
                             HStack {
-                                CopyButton(title: "Copier") { model.clipboard.restore(selected) }
+                                CopyButton(title: "Copier") { model.clipboard.restore(selected) }.fixedSize()
                                 Button { history.togglePin(selected.id) } label: {
-                                    Label(selected.isPinned ? "Détacher" : "Épingler", systemImage: selected.isPinned ? "pin.slash" : "pin")
-                                }
+                                    Label(selected.isPinned ? "Détacher" : "Épingler", systemImage: selected.isPinned ? "pin.slash" : "pin").labelStyle(.iconOnly)
+                                }.help(selected.isPinned ? "Détacher" : "Épingler")
                                 if let tool = selected.toolID.flatMap(ToolCatalog.tool) {
-                                    Button { model.open(toolID: tool.id, text: selected.text) } label: { Label("Ouvrir dans \(tool.name)", systemImage: tool.symbol) }
+                                    Button { model.open(toolID: tool.id, text: selected.text) } label: { Label(tool.name, systemImage: tool.symbol).fixedSize() }.help("Ouvrir dans \(tool.name)")
                                 }
+                                TransformMenu(item: selected, model: model)
                                 Spacer()
                                 Button(role: .destructive) { history.delete(selected.id) } label: { Label("Supprimer", systemImage: "trash").labelStyle(.iconOnly) }
                                     .help("Supprimer")
                             }.padding(10)
                             Divider()
-                            ClipPreview(item: selected, history: history)
+                            ClipPreview(item: selected, history: history, clipboard: model.clipboard)
                         }
                         .background(Theme.editor.opacity(0.6))
-                        .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(minWidth: 400, maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
             }
@@ -290,6 +309,7 @@ struct HistoryView: View {
     @ViewBuilder private func actions(_ item: ClipItem) -> some View {
         Button("Copier") { model.clipboard.restore(item) }
         if item.hasRichText { Button("Copier sans mise en forme") { model.clipboard.restore(item, plainText: true) } }
+        if item.kind == .image, let text = item.workingText { Button("Copier le texte de l'image") { model.clipboard.copy(text) } }
         if item.kind == .link, let url = URL(string: item.text.trimmingCharacters(in: .whitespacesAndNewlines)) {
             Button("Ouvrir le lien") { NSWorkspace.shared.open(url) }
         }
@@ -306,6 +326,52 @@ struct HistoryView: View {
                  ? "Tes prochaines copies s'affichent ici. Appuie sur \(preferences.historyShortcut.label) dans n'importe quelle app pour les reprendre."
                  : "Essaie un autre mot ou un autre filtre.")
                 .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 340)
+        }
+    }
+}
+
+/// Explique pourquoi l'ancien historique est illisible et propose une sortie.
+struct LockBanner: View {
+    @ObservedObject var history: ClipHistory
+    @State private var confirmsReset = false
+
+    var body: some View {
+        switch history.lock {
+        case nil: EmptyView()
+        case .denied(let reason):
+            banner("Le Trousseau refuse la clé de l'historique. Tes nouvelles copies restent en mémoire. (\(reason))") {
+                Button("Réessayer") { history.unlock() }
+            }
+        case .unreadable:
+            banner("La clé de l'historique a disparu. L'ancien historique est illisible et tes nouvelles copies restent en mémoire.") {
+                Button("Repartir à zéro…") { confirmsReset = true }
+            }
+            .confirmationDialog("Effacer l'historique illisible ?", isPresented: $confirmsReset) {
+                Button("Effacer et créer une clé", role: .destructive) { history.reset() }
+                Button("Annuler", role: .cancel) {}
+            } message: { Text("L'ancien historique ne pourra plus être récupéré. Les copies faites depuis le lancement sont gardées.") }
+        }
+    }
+
+    private func banner<Action: View>(_ text: String, @ViewBuilder action: () -> Action) -> some View {
+        HStack { Banner(text: text, tone: .bad); action().padding(.trailing, 12) }.background(Theme.bad.opacity(0.1))
+    }
+}
+
+struct TransformMenu: View {
+    let item: ClipItem
+    let model: AppModel
+
+    var body: some View {
+        if let text = item.workingText, item.kind != .files {
+            Menu {
+                ForEach(Transform.available(for: text, toolID: item.toolID)) { transform in
+                    Button(transform.name) {
+                        do { model.clipboard.copy(try transform.apply(text), sensitive: item.isSecret) } catch { NSAlert(error: error).runModal() }
+                    }
+                }
+            } label: { Label("Transformer", systemImage: "wand.and.stars") }
+            .fixedSize().help("Copier une version transformée")
         }
     }
 }

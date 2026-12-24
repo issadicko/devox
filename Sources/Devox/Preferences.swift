@@ -12,6 +12,7 @@ final class Preferences: ObservableObject {
     @Published var excludedApps: [String] { didSet { store.set(excludedApps, forKey: "excludedApps") } }
     @Published var isPaused: Bool { didSet { store.set(isPaused, forKey: "isPaused") } }
     @Published var pastesDirectly: Bool { didSet { store.set(pastesDirectly, forKey: "pastesDirectly") } }
+    @Published var readsImages: Bool { didSet { store.set(readsImages, forKey: "readsImages") } }
     /// « system », « light » ou « dark ».
     @Published var appearance: String { didSet { store.set(appearance, forKey: "appearance") } }
     @Published var favorites: [String] { didSet { store.set(favorites, forKey: "favorites") } }
@@ -20,7 +21,7 @@ final class Preferences: ObservableObject {
 
     private init() {
         store.register(defaults: [
-            "appearance": "system", "maxItems": 500, "maxAgeDays": 30, "pastesDirectly": true, "favorites": ["json", "uuid", "password"],
+            "appearance": "system", "readsImages": true, "maxItems": 500, "maxAgeDays": 30, "pastesDirectly": true, "favorites": ["json", "uuid", "password"],
             // Les gestionnaires de mots de passe marquent leurs copies comme confidentielles. Cette liste couvre ceux qui l'oublient.
             "excludedApps": ["com.apple.Passwords", "com.apple.keychainaccess", "com.1password.1password", "com.agilebits.onepassword7",
                              "com.bitwarden.desktop", "org.keepassxc.keepassxc", "com.dashlane.dashlanephonefinal", "com.lastpass.LastPass"],
@@ -30,6 +31,7 @@ final class Preferences: ObservableObject {
         excludedApps = store.stringArray(forKey: "excludedApps") ?? []
         isPaused = store.bool(forKey: "isPaused")
         pastesDirectly = store.bool(forKey: "pastesDirectly")
+        readsImages = store.bool(forKey: "readsImages")
         appearance = store.string(forKey: "appearance") ?? "system"
         favorites = store.stringArray(forKey: "favorites") ?? []
         func combo(_ key: String, _ fallback: KeyCombo) -> KeyCombo {

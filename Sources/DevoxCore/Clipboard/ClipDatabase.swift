@@ -1,9 +1,21 @@
+import CryptoKit
 import Foundation
 import SQLite3
 
-/// Stockage SQLite de l'historique. À utiliser depuis un seul thread.
+/// Stockage SQLite chiffré de l'historique. À utiliser depuis un seul thread.
+///
+/// Chaque ligne contient trois blocs AES-GCM. Ils sont séparés pour que réutiliser une copie ne réécrive pas son image.
+/// Seuls l'identifiant aléatoire et la taille des blocs restent lisibles.
 final class ClipDatabase {
-    struct Blobs { var rtf: Data?; var html: Data?; var image: Data? }
+    struct Blobs: Codable { var rtf: Data?; var html: Data?; var image: Data? }
+    private struct Content: Codable {
+        let kind: String, text: String, created: Date, fingerprint: String, bytes: Int, rich: Bool, tool: String?
+    }
+    private struct State: Codable {
+        let used: Date, app: String?, bundle: String?, pinned: Bool, copies: Int, recognized: String?
+    }
+
+    private var key: SymmetricKey?
 
     private var handle: OpaquePointer?
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
@@ -16,11 +28,7 @@ final class ClipDatabase {
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         // secure_delete écrase les octets supprimés : un élément effacé ne traîne pas dans le fichier.
         try execute("PRAGMA secure_delete = ON; PRAGMA journal_mode = TRUNCATE;")
-        try execute("""
-            CREATE TABLE IF NOT EXISTS clips (id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, created REAL NOT NULL,
-            used REAL NOT NULL, app TEXT, bundle TEXT, pinned INTEGER NOT NULL, copies INTEGER NOT NULL, hash TEXT NOT NULL UNIQUE,
-            bytes INTEGER NOT NULL, rich INTEGER NOT NULL, tool TEXT, rtf BLOB, html BLOB, image BLOB);
-            """)
+        try execute("CREATE TABLE IF NOT EXISTS vault (id TEXT PRIMARY KEY, content BLOB NOT NULL, state BLOB NOT NULL, blobs BLOB);")
     }
 
     deinit { sqlite3_close(handle) }
@@ -67,7 +75,77 @@ final class ClipDatabase {
         return Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, column)))
     }
 
-    func load() throws -> [ClipItem] {
+    // MARK: Chiffrement
+
+    /// L'identifiant et le nom du bloc sont authentifiés : échanger deux blocs dans le fichier les rend illisibles.
+    private func seal<T: Encodable>(_ value: T, _ id: UUID, _ column: String) throws -> Data {
+        guard let key else { throw ToolError("L'historique est verrouillé.") }
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        return try AES.GCM.seal(encoder.encode(value), using: key, authenticating: Data("\(id.uuidString).\(column)".utf8)).combined!
+    }
+
+    private func open<T: Decodable>(_ type: T.Type, _ data: Data, _ id: UUID, _ column: String) throws -> T {
+        guard let key else { throw ToolError("L'historique est verrouillé.") }
+        let plain = try AES.GCM.open(AES.GCM.SealedBox(combined: data), using: key, authenticating: Data("\(id.uuidString).\(column)".utf8))
+        return try PropertyListDecoder().decode(type, from: plain)
+    }
+
+    func rowCount() throws -> Int {
+        var count = 0
+        try run("SELECT count(*) FROM vault") { count = Int(sqlite3_column_int64($0, 0)) }
+        return count
+    }
+
+    /// Renvoie les éléments lisibles avec cette clé.
+    func unlock(_ keyData: Data) throws -> [ClipItem] {
+        key = SymmetricKey(data: keyData)
+        try migrate()
+        var items: [ClipItem] = []
+        try run("SELECT id, content, state FROM vault") { s in
+            guard let id = Self.string(s, 0).flatMap(UUID.init), let sealedContent = Self.data(s, 1), let sealedState = Self.data(s, 2),
+                  let content = try? self.open(Content.self, sealedContent, id, "content"),
+                  let state = try? self.open(State.self, sealedState, id, "state"), let kind = ClipKind(rawValue: content.kind) else { return }
+            items.append(ClipItem(
+                id: id, kind: kind, text: content.text, createdAt: content.created, usedAt: state.used, appName: state.app,
+                appBundleID: state.bundle, isPinned: state.pinned, copies: state.copies, fingerprint: content.fingerprint,
+                byteCount: content.bytes, hasRichText: content.rich, isSecret: false, toolID: content.tool, recognizedText: state.recognized))
+        }
+        return items.sorted { $0.usedAt > $1.usedAt }
+    }
+
+    func wipe() throws { try execute("DELETE FROM vault; VACUUM;") }
+
+    /// La version 1.0 écrivait l'historique en clair dans la table `clips`. Chiffre son contenu, puis efface l'original.
+    private func migrate() throws {
+        var hasLegacy = false
+        try run("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'clips'") { _ in hasLegacy = true }
+        guard hasLegacy else { return }
+        try transaction {
+            for item in try loadLegacy() {
+                var blobs = Blobs()
+                try run("SELECT rtf, html, image FROM clips WHERE id = ?", [item.id.uuidString]) { s in
+                    blobs = Blobs(rtf: Self.data(s, 0), html: Self.data(s, 1), image: Self.data(s, 2))
+                }
+                try insert(item, blobs)
+            }
+            try execute("DROP TABLE clips")
+        }
+        try execute("VACUUM")
+    }
+
+    private func transaction(_ work: () throws -> Void) throws {
+        try execute("BEGIN")
+        do {
+            try work()
+            try execute("COMMIT")
+        } catch {
+            try? execute("ROLLBACK")
+            throw error
+        }
+    }
+
+    private func loadLegacy() throws -> [ClipItem] {
         var items: [ClipItem] = []
         try run("SELECT id, kind, text, created, used, app, bundle, pinned, copies, hash, bytes, rich, tool FROM clips ORDER BY used DESC") { s in
             guard let id = Self.string(s, 0).flatMap(UUID.init), let kind = Self.string(s, 1).flatMap(ClipKind.init) else { return }
@@ -81,34 +159,30 @@ final class ClipDatabase {
     }
 
     func blobs(_ id: UUID) throws -> Blobs {
-        var blobs = Blobs()
-        try run("SELECT rtf, html, image FROM clips WHERE id = ?", [id.uuidString]) { s in
-            blobs = Blobs(rtf: Self.data(s, 0), html: Self.data(s, 1), image: Self.data(s, 2))
-        }
-        return blobs
+        var sealed: Data?
+        try run("SELECT blobs FROM vault WHERE id = ?", [id.uuidString]) { sealed = Self.data($0, 0) }
+        return try sealed.map { try open(Blobs.self, $0, id, "blobs") } ?? Blobs()
+    }
+
+    private func sealedState(_ item: ClipItem) throws -> Data {
+        try seal(State(used: item.usedAt, app: item.appName, bundle: item.appBundleID, pinned: item.isPinned, copies: item.copies,
+                       recognized: item.recognizedText), item.id, "state")
     }
 
     func insert(_ item: ClipItem, _ blobs: Blobs) throws {
-        try run("INSERT OR REPLACE INTO clips VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [
-            item.id.uuidString, item.kind.rawValue, item.text, item.createdAt.timeIntervalSince1970, item.usedAt.timeIntervalSince1970,
-            item.appName, item.appBundleID, item.isPinned ? 1 : 0, item.copies, item.fingerprint, item.byteCount,
-            item.hasRichText ? 1 : 0, item.toolID, blobs.rtf, blobs.html, blobs.image])
+        let content = Content(kind: item.kind.rawValue, text: item.text, created: item.createdAt, fingerprint: item.fingerprint,
+                              bytes: item.byteCount, rich: item.hasRichText, tool: item.toolID)
+        let isEmpty = blobs.rtf == nil && blobs.html == nil && blobs.image == nil
+        try run("INSERT OR REPLACE INTO vault VALUES (?,?,?,?)", [
+            item.id.uuidString, try seal(content, item.id, "content"), try sealedState(item), isEmpty ? nil : try seal(blobs, item.id, "blobs")])
     }
 
     func update(_ item: ClipItem) throws {
-        try run("UPDATE clips SET used = ?, app = ?, bundle = ?, pinned = ?, copies = ? WHERE id = ?",
-                [item.usedAt.timeIntervalSince1970, item.appName, item.appBundleID, item.isPinned ? 1 : 0, item.copies, item.id.uuidString])
+        try run("UPDATE vault SET state = ? WHERE id = ?", [try sealedState(item), item.id.uuidString])
     }
 
     func delete(_ ids: [UUID]) throws {
         guard !ids.isEmpty else { return }
-        try execute("BEGIN")
-        do {
-            for id in ids { try run("DELETE FROM clips WHERE id = ?", [id.uuidString]) }
-            try execute("COMMIT")
-        } catch {
-            try? execute("ROLLBACK")
-            throw error
-        }
+        try transaction { for id in ids { try run("DELETE FROM vault WHERE id = ?", [id.uuidString]) } }
     }
 }

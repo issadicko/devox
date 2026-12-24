@@ -30,18 +30,64 @@ public final class ClipHistory: ObservableObject {
     /// `nil` : pas de limite d'âge.
     public var maxAge: TimeInterval? { didSet { prune() } }
 
-    private var database: ClipDatabase?
-    private var secretBlobs: [UUID: ClipDatabase.Blobs] = [:]
+    /// Raison pour laquelle l'historique enregistré est illisible. En attendant, les nouvelles copies restent en mémoire.
+    public enum Lock: Equatable {
+        /// Le Trousseau a refusé l'accès. Un nouvel essai peut réussir.
+        case denied(String)
+        /// La clé a disparu ou ne correspond pas. Rien ne peut relire l'ancien historique.
+        case unreadable
+    }
+    @Published public private(set) var lock: Lock?
 
-    public init(url: URL, maxItems: Int = 500, maxAge: TimeInterval? = nil) {
+    private let url: URL
+    private let keys: KeyStore
+    /// `nil` tant que l'historique est verrouillé.
+    private var database: ClipDatabase?
+    /// Formats enrichis et images des éléments absents du disque.
+    private var memoryBlobs: [UUID: ClipDatabase.Blobs] = [:]
+
+    public init(url: URL, keys: KeyStore, maxItems: Int = 500, maxAge: TimeInterval? = nil) {
+        self.url = url
+        self.keys = keys
         self.maxItems = maxItems
         self.maxAge = maxAge
+        unlock()
+    }
+
+    /// Lit la clé, puis réunit l'historique du disque et les copies gardées en mémoire.
+    public func unlock() {
+        guard database == nil else { return }
         attempt {
             let database = try ClipDatabase(url: url)
+            let rows = try database.rowCount()
+            let key: Data
+            do {
+                if let stored = try keys.load() { key = stored }
+                // Créer une clé ici rendrait les lignes existantes illisibles pour toujours.
+                else if rows > 0 { lock = .unreadable; return }
+                else { key = try keys.create() }
+            } catch { lock = .denied(error.localizedDescription); return }
+
+            let stored = try database.unlock(key)
+            if rows > 0, stored.isEmpty { lock = .unreadable; return }
+            lock = nil
+            storageError = nil
             self.database = database
-            self.items = try database.load()
+            let known = Set(stored.map(\.fingerprint)), pending = items.filter { !known.contains($0.fingerprint) }
+            for item in pending where !item.isSecret { try database.insert(item, memoryBlobs.removeValue(forKey: item.id) ?? .init()) }
+            items = (pending + stored).sorted { $0.usedAt > $1.usedAt }
         }
         prune()
+    }
+
+    /// Efface l'historique illisible et repart avec une clé neuve. Les copies en mémoire sont gardées.
+    public func reset() {
+        guard lock != nil else { return }
+        attempt {
+            _ = try keys.create()
+            try ClipDatabase(url: url).wipe()
+        }
+        unlock()
     }
 
     private func attempt(_ work: () throws -> Void) {
@@ -70,7 +116,7 @@ public final class ClipHistory: ObservableObject {
             isSecret: isTextual && SecretDetector.containsSecret(content.text),
             toolID: isTextual ? ContentDetector.toolID(for: content.text) : nil)
         let blobs = ClipDatabase.Blobs(rtf: content.rtf, html: content.html, image: content.image)
-        if item.isSecret { secretBlobs[item.id] = blobs } else { attempt { try database?.insert(item, blobs) } }
+        if let database, !item.isSecret { attempt { try database.insert(item, blobs) } } else { memoryBlobs[item.id] = blobs }
         items.insert(item, at: 0)
         prune(now: now)
         return item
@@ -92,14 +138,21 @@ public final class ClipHistory: ObservableObject {
         if !item.isSecret { attempt { try database?.update(item) } }
     }
 
+    public func setRecognizedText(_ text: String, for id: UUID) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].recognizedText = text
+        let item = items[index]
+        if !item.isSecret { attempt { try database?.update(item) } }
+    }
+
     public func delete(_ id: UUID) { remove { $0.id == id } }
 
     public func clear(includingPinned: Bool) { remove { includingPinned || !$0.isPinned } }
 
     /// Contenu complet, formats enrichis et image compris.
     public func content(of item: ClipItem) -> ClipContent {
-        var blobs = secretBlobs[item.id] ?? .init()
-        if !item.isSecret, item.hasRichText || item.kind == .image { attempt { blobs = try database?.blobs(item.id) ?? .init() } }
+        var blobs = memoryBlobs[item.id] ?? .init()
+        if memoryBlobs[item.id] == nil, item.hasRichText || item.kind == .image { attempt { blobs = try database?.blobs(item.id) ?? .init() } }
         var content = ClipContent(text: item.text, rtf: blobs.rtf, html: blobs.html)
         content.kind = item.kind
         content.image = blobs.image
@@ -127,7 +180,7 @@ public final class ClipHistory: ObservableObject {
         let doomed = items.filter(condition)
         guard !doomed.isEmpty else { return }
         items.removeAll(where: condition)
-        doomed.forEach { secretBlobs[$0.id] = nil }
+        doomed.forEach { memoryBlobs[$0.id] = nil }
         attempt { try database?.delete(doomed.filter { !$0.isSecret }.map(\.id)) }
     }
 }

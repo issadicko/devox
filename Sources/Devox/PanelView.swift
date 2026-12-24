@@ -23,18 +23,22 @@ struct PanelView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium)).foregroundStyle(.secondary)
-                TextField(model.mode == .clips ? "Chercher une copie" : "Chercher un outil", text: $model.query)
+                Image(systemName: model.mode == .transforms ? "wand.and.stars" : "magnifyingglass").font(.system(size: 17, weight: .medium)).foregroundStyle(.secondary)
+                TextField(prompt, text: $model.query)
                     .textFieldStyle(.plain).font(.system(size: 18)).focused($isSearching)
-                Picker("Mode", selection: $model.mode) {
+                if model.mode != .transforms { Picker("Mode", selection: $model.mode) {
                     Text("Copies").tag(PanelModel.Mode.clips)
                     Text("Outils").tag(PanelModel.Mode.tools)
                 }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .pickerStyle(.segmented).labelsHidden().fixedSize() }
             }
             .padding(.horizontal, 18).frame(height: 56)
             Divider()
-            if model.mode == .clips { clips } else { tools }
+            switch model.mode {
+            case .clips: clips
+            case .tools: tools
+            case .transforms: transforms
+            }
             Divider()
             footer
         }
@@ -46,9 +50,34 @@ struct PanelView: View {
         .onChange(of: model.mode) { isSearching = true }
     }
 
+    private var prompt: String {
+        switch model.mode {
+        case .clips: return "Chercher une copie"
+        case .tools: return "Chercher un outil"
+        case .transforms: return "Transformer avant de coller"
+        }
+    }
+
+    private var transforms: some View {
+        let items = model.transforms
+        return Group {
+            if items.isEmpty { message("Aucune transformation", "Essaie un autre mot, par exemple « compact » ou « snake ».") } else {
+                HStack(spacing: 0) {
+                    list(items) { index, transform in
+                        PickRow(symbol: transform.symbol, title: transform.name, number: index + 1, isSelected: index == model.selection)
+                    }
+                    Divider()
+                    if items.indices.contains(model.selection), let source = model.source { TransformPreview(transform: items[model.selection], source: source) }
+                    else { Color.clear }
+                }
+            }
+        }
+    }
+
     private var clips: some View {
         let items = model.clips
         return VStack(spacing: 0) {
+            LockBanner(history: history)
             FilterBar(filter: $model.filter).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 7)
             if items.isEmpty {
                 message(history.items.isEmpty ? "L'historique est vide" : "Aucun résultat",
@@ -60,7 +89,7 @@ struct PanelView: View {
                     }
                     Divider()
                     if items.indices.contains(model.selection) {
-                        ClipPreview(item: items[model.selection], history: history)
+                        ClipPreview(item: items[model.selection], history: history, clipboard: model.app.clipboard)
                     } else { Color.clear }
                 }
             }
@@ -87,13 +116,14 @@ struct PanelView: View {
             ScrollView {
                 LazyVStack(spacing: 2) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        row(index, item).id(index)
+                        // L'identité vient de l'élément. Avec la position, SwiftUI garderait l'ancienne ligne après une recherche.
+                        row(index, item)
                             .onTapGesture(count: 2) { perform(.activate(index, plain: false)) }
                             .simultaneousGesture(TapGesture().onEnded { model.selection = index })
                     }
                 }.padding(8)
             }
-            .onChange(of: model.selection) { proxy.scrollTo(model.selection) }
+            .onChange(of: model.selection) { if items.indices.contains(model.selection) { proxy.scrollTo(items[model.selection].id) } }
         }
         .frame(width: 350)
     }
@@ -122,22 +152,75 @@ struct PanelView: View {
         HStack(spacing: 14) {
             if model.mode == .clips {
                 hint("↩", preferences.pastesDirectly && ClipboardService.canPaste ? "Coller" : "Copier")
-                hint("⇧↩", "Sans mise en forme")
+                let item = model.clips.indices.contains(model.selection) ? model.clips[model.selection] : nil
+                if item?.kind == .image { if item?.workingText != nil { hint("⇧↩", "Texte de l'image") } } else { hint("⇧↩", "Texte brut") }
+                if item?.workingText != nil, item?.kind != .files { hint("⌘K", "Transformer") }
                 hint("⌘P", "Épingler")
                 hint("⌘⌫", "Supprimer")
-                if let item = model.clips.indices.contains(model.selection) ? model.clips[model.selection] : nil,
-                   let tool = item.toolID.flatMap(ToolCatalog.tool) { hint("⌘O", "Ouvrir dans \(tool.name)") }
+                if let item, let tool = item.toolID.flatMap(ToolCatalog.tool) { hint("⌘O", tool.name) }
+            } else if model.mode == .transforms {
+                hint("↩", preferences.pastesDirectly && ClipboardService.canPaste ? "Coller le résultat" : "Copier le résultat")
             } else {
                 hint("↩", "Ouvrir")
             }
             Spacer()
-            hint("⇥", model.mode == .clips ? "Outils" : "Copies")
+            if model.mode == .transforms { hint("Échap", "Retour") } else { hint("⇥", model.mode == .clips ? "Outils" : "Copies") }
         }
         .padding(.horizontal, 16).frame(height: 36)
     }
 
     private func hint(_ key: String, _ text: String) -> some View {
         HStack(spacing: 5) { KeyCap(text: key); Text(text).lineLimit(1) }.font(.system(size: 11)).foregroundStyle(.secondary).fixedSize()
+    }
+}
+
+/// Montre le résultat avant de le coller. Un secret reste masqué.
+struct TransformPreview: View {
+    let transform: Transform
+    let source: ClipItem
+    @State private var result: Result<String, Error>?
+
+    var body: some View {
+        Group {
+            if source.isSecret {
+                Label("Aperçu masqué : ce texte ressemble à un secret.", systemImage: "lock.fill").foregroundStyle(.secondary).padding(24)
+            } else {
+                switch result {
+                case .success(let text): CodeEditor(text: .constant(String(text.prefix(60_000))), syntax: transform.syntax, isEditable: false, label: "Résultat")
+                case .failure(let error): Banner(text: error.localizedDescription, tone: .bad).frame(maxHeight: .infinity, alignment: .top)
+                case nil: Color.clear
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: transform.id) {
+            guard let text = source.workingText, !source.isSecret else { return }
+            let apply = transform.apply
+            let outcome = await Task.detached(priority: .userInitiated) { Result { try apply(text) } }.value
+            if !Task.isCancelled { result = outcome }
+        }
+    }
+}
+
+struct PickRow: View {
+    let symbol: String
+    let title: String
+    let number: Int
+    let isSelected: Bool
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol).font(.system(size: 13, weight: .medium)).frame(width: 26, height: 26)
+                .background(.primary.opacity(isSelected ? 0.12 : 0.07), in: RoundedRectangle(cornerRadius: 6))
+            Text(title).font(.system(size: 13))
+            Spacer()
+            if number <= 9 { Text("⌘\(number)").font(.system(size: 10.5, weight: .medium, design: .rounded)).opacity(isSelected ? 0.8 : 0.5) }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .foregroundStyle(isSelected ? AnyShapeStyle(Theme.onAccent) : AnyShapeStyle(.primary))
+        .background(isSelected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 8))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
 

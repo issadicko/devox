@@ -46,15 +46,28 @@ public struct ClipItem: Identifiable, Equatable {
     public let hasRichText: Bool
     public let isSecret: Bool
     public let toolID: String?
-    let searchKey: String
+    /// Texte lu dans une image. `nil` : pas encore lu. Vide : aucun texte trouvé.
+    public internal(set) var recognizedText: String? { didSet { updateSearchKey() } }
+    private(set) var searchKey = ""
 
     init(id: UUID, kind: ClipKind, text: String, createdAt: Date, usedAt: Date, appName: String?, appBundleID: String?,
-         isPinned: Bool, copies: Int, fingerprint: String, byteCount: Int, hasRichText: Bool, isSecret: Bool, toolID: String?) {
+         isPinned: Bool, copies: Int, fingerprint: String, byteCount: Int, hasRichText: Bool, isSecret: Bool, toolID: String?, recognizedText: String? = nil) {
         self.id = id; self.kind = kind; self.text = text; self.createdAt = createdAt; self.usedAt = usedAt
         self.appName = appName; self.appBundleID = appBundleID; self.isPinned = isPinned; self.copies = copies
         self.fingerprint = fingerprint; self.byteCount = byteCount; self.hasRichText = hasRichText
         self.isSecret = isSecret; self.toolID = toolID
-        searchKey = Tool.fold(String(text.prefix(20_000)) + " " + (appName ?? ""))
+        self.recognizedText = recognizedText
+        updateSearchKey()
+    }
+
+    private mutating func updateSearchKey() {
+        searchKey = Tool.fold([String(text.prefix(20_000)), String((recognizedText ?? "").prefix(20_000)), appName ?? ""].joined(separator: " "))
+    }
+
+    /// Le texte que l'utilisateur peut transformer : celui de la copie, ou celui lu dans l'image.
+    public var workingText: String? {
+        guard kind == .image else { return text }
+        return recognizedText.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// Première ligne utile, ou texte masqué pour un secret.

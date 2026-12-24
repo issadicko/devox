@@ -26,10 +26,11 @@ final class ClipboardService: ObservableObject {
     /// Les tests passent un presse-papiers privé et un dossier temporaire.
     init(pasteboard: NSPasteboard = .general, folder: URL? = nil) {
         self.pasteboard = pasteboard
-        let environment = ProcessInfo.processInfo.environment["DEVOX_DATA_DIR"]
-        let folder = folder ?? environment.map { URL(fileURLWithPath: $0) }
-            ?? URL.applicationSupportDirectory.appendingPathComponent("Devox")
-        history = ClipHistory(url: folder.appendingPathComponent("history.sqlite"),
+        let testFolder = folder ?? ProcessInfo.processInfo.environment["DEVOX_DATA_DIR"].map { URL(fileURLWithPath: $0) }
+        let folder = testFolder ?? URL.applicationSupportDirectory.appendingPathComponent("Devox")
+        // Un dossier d'essai a sa propre clé, pour ne pas toucher à celle du Trousseau.
+        let keys: KeyStore = testFolder == nil ? KeychainKeyStore(service: "app.devox.Devox") : FileKeyStore(url: folder.appendingPathComponent("test-key"))
+        history = ClipHistory(url: folder.appendingPathComponent("history.sqlite"), keys: keys,
                               maxItems: preferences.maxItems, maxAge: preferences.maxAge)
         changeCount = pasteboard.changeCount
 
@@ -82,10 +83,11 @@ final class ClipboardService: ObservableObject {
         } else if let data = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff) {
             guard data.count <= Self.maxImageBytes else { return }
             // Convertir une capture 5K en PNG prend plusieurs centaines de millisecondes : le travail quitte le thread principal.
-            Task { [history] in
+            Task {
                 let result = await Task.detached { Self.png(from: data) }.value
                 guard let (png, width, height) = result else { return }
-                history.add(ClipContent(image: png, description: "Image \(width) × \(height)"), appName: name, appBundleID: bundle)
+                let item = history.add(ClipContent(image: png, description: "Image \(width) × \(height)"), appName: name, appBundleID: bundle)
+                if let item, Preferences.shared.readsImages { self.readText(in: item) }
             }
         }
     }
@@ -95,6 +97,20 @@ final class ClipboardService: ObservableObject {
         let isPNG = data.starts(with: [0x89, 0x50, 0x4E, 0x47])
         guard let png = isPNG ? data : bitmap.representation(using: .png, properties: [:]) else { return nil }
         return (png, bitmap.pixelsWide, bitmap.pixelsHigh)
+    }
+
+    /// Images dont la lecture est en cours.
+    @Published private(set) var reading: Set<UUID> = []
+
+    /// Lit le texte d'une image une seule fois, puis le garde avec elle.
+    func readText(in item: ClipItem) {
+        guard item.kind == .image, item.recognizedText == nil, reading.insert(item.id).inserted else { return }
+        guard let image = history.content(of: item).image else { reading.remove(item.id); return }
+        Task {
+            let text = await Task.detached(priority: .utility) { (try? TextRecognizer.text(in: image)) ?? "" }.value
+            history.setRecognizedText(text, for: item.id)
+            reading.remove(item.id)
+        }
     }
 
     // MARK: Écriture

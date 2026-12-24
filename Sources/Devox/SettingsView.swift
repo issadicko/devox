@@ -74,6 +74,9 @@ struct SettingsView: View {
                     Text("1 jour").tag(1); Text("7 jours").tag(7); Text("30 jours").tag(30); Text("90 jours").tag(90); Text("Jamais").tag(0)
                 }
             } footer: { Text("Les éléments épinglés échappent à ces deux limites.").foregroundStyle(.secondary) }
+            Section {
+                Toggle("Lire le texte des images copiées", isOn: $preferences.readsImages)
+            } footer: { Text("La lecture se fait sur ce Mac. Tu peux ensuite chercher une capture d'écran par son contenu.").foregroundStyle(.secondary) }
         }
         .formStyle(.grouped)
     }
@@ -83,7 +86,7 @@ struct SettingsView: View {
             Section {
                 Toggle("Mettre l'enregistrement en pause", isOn: $preferences.isPaused)
             } footer: {
-                Text("L'historique reste sur ce Mac, dans un fichier que seul ton compte peut lire. Ce fichier n'est pas chiffré. Les clés d'API, tokens et mots de passe que Devox reconnaît restent en mémoire et ne sont jamais écrits.")
+                Text("L'historique reste sur ce Mac, dans un fichier chiffré. La clé est dans ton Trousseau. Les clés d'API, tokens et mots de passe que Devox reconnaît restent en mémoire et ne sont jamais écrits.")
                     .foregroundStyle(.secondary)
             }
             Section("Apps ignorées") {

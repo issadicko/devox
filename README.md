@@ -30,7 +30,8 @@ L'icône `{ }` apparaît dans la barre de menus. Un clic gauche ouvre les copies
 | ⌃⌥D | Ouvrir les outils |
 | ↑ ↓ | Choisir une ligne |
 | ↩ | Coller la copie ou ouvrir l'outil |
-| ⇧↩ | Coller sans mise en forme |
+| ⇧↩ | Coller sans mise en forme, ou coller le texte lu dans une image |
+| ⌘K | Transformer la copie avant de la coller |
 | ⌘1 à ⌘9 | Prendre directement une des neuf premières lignes |
 | ⌘P | Épingler la copie |
 | ⌘⌫ | Supprimer la copie |
@@ -46,11 +47,19 @@ L'historique garde les textes, les liens, les images, les fichiers et les couleu
 
 Devox reconnaît le contenu copié. Copie un JSON, ouvre le panneau, puis appuie sur ⌘O : le JSON s'ouvre dans l'outil JSON.
 
+### Transformer avant de coller
+
+Choisis une copie, puis appuie sur ⌘K. Devox propose des transformations adaptées au contenu, avec un aperçu du résultat. Un JSON peut devenir compact ou passer en YAML. Trois lignes peuvent devenir `'a', 'b', 'c'` pour une requête SQL. Appuie sur ↩ pour coller le résultat.
+
+### Lire le texte d'une image
+
+Devox lit le texte des images copiées avec le moteur Vision de macOS, sur ton Mac. Tu peux donc retrouver une capture d'écran en cherchant un mot qu'elle contient. ⇧↩ colle son texte, et ⌘K le transforme. Un réglage coupe cette lecture.
+
 ### Coller directement
 
 macOS exige l'autorisation Accessibilité pour qu'une app simule ⌘V. Le bouton « Autoriser… » des réglages la demande. Sans elle, Devox copie et tu colles toi-même avec ⌘V.
 
-La signature par défaut est locale. macOS redemande donc l'autorisation après chaque reconstruction. Un certificat évite ce problème :
+La signature par défaut est locale. macOS redemande donc l'autorisation après chaque reconstruction, ainsi que l'accès à la clé du Trousseau. Un certificat évite ce problème :
 
 ```bash
 SIGN_IDENTITY="Apple Development: …" ./Scripts/build-app.sh
@@ -114,9 +123,12 @@ SIGN_IDENTITY="Apple Development: …" ./Scripts/build-app.sh
 
 ## Confidentialité
 
-- L'historique est dans `~/Library/Application Support/Devox/history.sqlite`. Seul ton compte peut lire ce fichier. **Le fichier n'est pas chiffré.**
+- L'historique est dans `~/Library/Application Support/Devox/history.sqlite`. Son contenu est chiffré en AES-256-GCM, textes, images et noms d'apps compris. La clé est dans ton Trousseau.
+- Sans cette clé, l'historique est définitivement illisible. Une copie du fichier sur un autre Mac ne sert à rien.
+- Le chiffrement protège le fichier. Il ne protège pas d'un programme qui contrôle déjà ta session ouverte.
+- Un historique de la version 1.0, écrit en clair, est chiffré au premier lancement. Une sauvegarde Time Machine antérieure garde l'ancien fichier en clair.
 - Les clés d'API, les tokens et les mots de passe que Devox reconnaît restent en mémoire. Ils disparaissent quand tu quittes l'app.
-- Devox ne reconnaît pas un mot de passe ordinaire copié depuis une app quelconque. Il l'enregistre comme un texte normal.
+- Devox ne reconnaît pas un mot de passe ordinaire copié depuis une app quelconque. Il l'enregistre comme un texte normal, donc chiffré.
 - Devox ignore les copies marquées confidentielles selon la convention [nspasteboard.org](http://nspasteboard.org). Il ignore aussi les gestionnaires de mots de passe listés dans les réglages.
 - Un élément supprimé est effacé du fichier, pas seulement masqué.
 
@@ -127,7 +139,7 @@ swift build
 swift test
 ```
 
-Pour essayer l'app sans toucher à ton historique, donne-lui un autre dossier :
+Pour essayer l'app sans toucher à ton historique, donne-lui un autre dossier. La clé de ce dossier est un simple fichier `test-key` : elle ne protège rien.
 
 ```bash
 open --env DEVOX_DATA_DIR=/tmp/devox dist/Devox.app
@@ -144,6 +156,10 @@ open --env DEVOX_DATA_DIR=/tmp/devox dist/Devox.app
 | `Scripts` | La construction de l'app et le dessin de l'icône |
 
 Le projet n'utilise aucune dépendance externe.
+
+### Ajouter une transformation
+
+Les transformations de ⌘K sont dans `Transform.all`, dans `Sources/DevoxCore/Tools/Transform.swift`.
 
 ### Ajouter un outil
 
