@@ -96,7 +96,7 @@ Devox lit le texte des images copiées avec le moteur Vision de macOS, sur ton M
 
 macOS exige l'autorisation Accessibilité pour qu'une app simule ⌘V. Le bouton « Autoriser… » des réglages la demande. Sans elle, Devox copie et tu colles toi-même avec ⌘V.
 
-La signature par défaut est locale. macOS redemande donc l'autorisation après chaque reconstruction, ainsi que l'accès à la clé du Trousseau. Un certificat évite ce problème :
+La signature par défaut est locale. macOS redemande donc l'autorisation après chaque reconstruction, ainsi que l'accès à la clé du Trousseau. Un certificat évite ce problème, même gratuit. macOS ne demande alors l'accès qu'une fois :
 
 ```bash
 SIGN_IDENTITY="Apple Development: …" ./Scripts/build-app.sh
