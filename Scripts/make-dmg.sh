@@ -24,4 +24,6 @@ if [ -n "${NOTARY_PROFILE:-}" ]; then
   xcrun stapler staple "$dmg"
 fi
 (cd dist && shasum -a 256 "Devox-$version.dmg" | tee "Devox-$version.dmg.sha256")
-echo "Prêt : $dmg"
+# Le site télécharge toujours ce nom : joins aussi ce fichier à chaque version publiée.
+cp "$dmg" dist/Devox.dmg
+echo "Prêt : $dmg et dist/Devox.dmg"

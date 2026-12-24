@@ -6,6 +6,8 @@
 
 Devox est une app macOS de barre de menus. Elle réunit 31 outils de développeur, un historique du presse-papiers et des snippets.
 
+Site : [issadicko.github.io/devox](https://issadicko.github.io/devox/)
+
 Aucun outil n'appelle le réseau. Le JWT ou le JSON que tu colles reste sur ton Mac.
 
 <img src="docs/transformer.jpg" width="640" alt="Le panneau de Devox transforme un JSON copié en YAML, avec l'aperçu du résultat">
@@ -192,7 +194,7 @@ Change les deux numéros de version dans `Resources/Info.plist`, puis lance :
 ./Scripts/make-dmg.sh
 ```
 
-Le script crée le `.dmg` et son empreinte dans `dist`. Avec un certificat « Developer ID Application », il signe l'app et la fait valider par Apple. Les commandes sont en tête du script.
+Le script crée le `.dmg` et son empreinte dans `dist`. Il crée aussi `Devox.dmg`, le même fichier sans numéro. Joins les trois à la version GitHub : le bouton du site télécharge `Devox.dmg`. Avec un certificat « Developer ID Application », il signe l'app et la fait valider par Apple. Les commandes sont en tête du script.
 
 ### Organisation du code
 
@@ -202,7 +204,8 @@ Le script crée le `.dmg` et son empreinte dans `dist`. Avec un certificat « De
 | `Sources/DevoxCore/Clipboard` | L'historique, les snippets, les séries, le stockage SQLite et la détection de contenu |
 | `Sources/Devox` | L'interface AppKit et SwiftUI, les raccourcis et la surveillance du presse-papiers |
 | `Tests` | Les tests des outils, de l'historique et du presse-papiers |
-| `Scripts` | La construction de l'app et le dessin de l'icône |
+| `Scripts` | La construction de l'app, le dessin de l'icône et les images du site |
+| `docs` | Le site, publié par GitHub Pages |
 
 Le projet n'utilise aucune dépendance externe.
 

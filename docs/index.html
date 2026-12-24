@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Devox, l'historique de tes copies et 31 outils de développeur</title>
+<meta name="description" content="Devox garde tes copies sur ton Mac, les transforme avant de les coller et réunit 31 outils de développeur. Gratuit, sans compte, code public.">
+<link rel="canonical" href="https://issadicko.github.io/devox/">
+<meta property="og:title" content="Devox, l'historique de tes copies et 31 outils de développeur">
+<meta property="og:description" content="Une app de barre de menus pour Mac. Tes copies restent chez toi, chiffrées.">
+<meta property="og:image" content="https://issadicko.github.io/devox/partage.jpg">
+<meta property="og:url" content="https://issadicko.github.io/devox/">
+<meta property="og:locale" content="fr_FR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0d0f13">
+<link rel="icon" href="favicon.png">
+<link rel="preload" href="fonts/next.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="backdrop" aria-hidden="true"></div>
+<a class="skip" href="#contenu">Aller au contenu</a>
+
+<nav class="glass lens" aria-label="Principale">
+  <a class="brand" href="./"><img src="icon.png" width="34" height="34" alt="">Devox</a>
+  <a href="#essayer">Essayer</a>
+  <a href="#outils">Outils</a>
+  <a href="#installer">Installer</a>
+  <a href="https://github.com/issadicko/devox">Code source</a>
+</nav>
+
+<header class="hero">
+  <div class="pitch">
+    <h1>Retrouve tout ce que tu as copié.</h1>
+    <p>Devox garde l'historique de tes copies dans la barre de menus de ton Mac. Il les transforme avant de les coller et réunit 31 outils de développeur.</p>
+    <div class="actions">
+      <a class="button" href="https://github.com/issadicko/devox/releases/latest/download/Devox.dmg">Télécharger pour Mac</a>
+      <a class="button glass lens" href="#essayer">Essayer ici</a>
+    </div>
+    <p class="note">Gratuit. macOS 14 ou plus récent, Mac Apple ou Intel.</p>
+  </div>
+  <img class="object" src="verre.webp" width="1021" height="892" alt="" fetchpriority="high">
+</header>
+
+<main id="contenu">
+  <figure class="window glass">
+    <img src="app.webp" srcset="app-1000.webp 1000w, app.webp 1600w" sizes="(max-width: 1040px) 92vw, 960px" width="1600" height="1000" loading="lazy"
+      alt="Le panneau de Devox&nbsp;: six copies, dont un JSON, un lien, une requête SQL et une couleur. Le JSON choisi s'affiche en entier à droite.">
+  </figure>
+  <p class="caption">Appuie sur <kbd>⌃⌥V</kbd> dans n'importe quelle app&nbsp;: tes copies s'ouvrent. <kbd>↩</kbd> colle celle que tu choisis.</p>
+
+  <section id="essayer" class="transform">
+    <h2>Tu copies un JSON, tu colles du YAML</h2>
+    <p class="lead">Dans l'app, <kbd>⌘K</kbd> transforme une copie avant de la coller. Choisis une copie, puis une transformation.</p>
+    <div class="panel glass">
+      <div id="clips" class="clips" role="group" aria-label="Copie de départ"></div>
+      <pre id="source" class="source" tabindex="0" aria-label="Texte copié"></pre>
+      <div class="split">
+        <fieldset id="transforms"><legend>Transformer avant de coller</legend></fieldset>
+        <pre id="output" tabindex="0" aria-live="polite" aria-label="Texte à coller"></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="series">
+    <div>
+      <h2>Cinq champs, une seule touche</h2>
+      <p>Appuie sur <kbd>⌃⌥S</kbd> et copie cinq valeurs à la suite. Chaque <kbd>⌃⌥N</kbd> colle ensuite la valeur suivante, dans l'ordre.</p>
+      <p class="quiet">Plus d'aller-retour entre deux fenêtres pour chaque champ.</p>
+    </div>
+    <div class="browser glass">
+      <div class="bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="address">clients.exemple</span></div>
+      <div class="page" id="form">
+        <h3>Nouveau client</h3>
+        <label>Nom<input readonly data-value="Ada Lovelace"></label>
+        <label>E-mail<input readonly data-value="ada@exemple.com"></label>
+        <label>Téléphone<input readonly data-value="+226 70 00 00 00"></label>
+        <label>Ville<input readonly data-value="Ouagadougou"></label>
+        <label>Référence<input readonly data-value="CLI-2026-0042"></label>
+      </div>
+      <div class="controls">
+      <button id="next" class="key" type="button"><kbd>⌃⌥N</kbd><span id="next-label">Coller la suivante</span></button>
+      <p id="left" role="status">5 valeurs à coller</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="outils" class="tools">
+    <h2>31 outils, sans coller tes données sur un site</h2>
+    <p class="lead">Choisis un outil pour voir un exemple. Chaque résultat vient de Devox.</p>
+    <div class="bench glass">
+      <div id="tool-list" class="tool-list"></div>
+      <article id="tool" class="tool" aria-live="polite"></article>
+    </div>
+  </section>
+
+  <section class="uses">
+    <h2>Ce que Devox fait au quotidien</h2>
+    <dl class="glass">
+      <div><dt>Tu cherches un texte copié mardi</dt><dd>Devox garde 500 copies pendant 30 jours. Tape un mot pour retrouver la bonne. Épingle celles que tu veux garder plus longtemps.</dd></div>
+      <div><dt>Le texte est dans une capture d'écran</dt><dd>Devox lit le texte des images copiées, sur ton Mac. Tu le retrouves par la recherche et tu le colles avec <kbd>⇧↩</kbd>.</dd></div>
+      <div><dt>Tu réécris toujours la même réponse</dt><dd>Garde-la comme snippet. Écris <code>{prénom}</code> là où le texte change&nbsp;: Devox te demande la valeur au moment de coller.</dd></div>
+      <div><dt>On t'envoie un token à vérifier</dt><dd>Copie-le, puis appuie sur <kbd>⌘O</kbd>. Devox reconnaît le contenu et l'ouvre dans le bon outil.</dd></div>
+    </dl>
+  </section>
+
+  <section class="trust">
+    <h2>Avant de lui confier tes copies</h2>
+    <div class="columns glass">
+      <div>
+        <h3>Ce qui te protège</h3>
+        <ul>
+          <li>Tes copies et tes snippets sont chiffrés avec AES-256. La clé est dans le Trousseau de ton Mac.</li>
+          <li>Aucun outil n'appelle internet. Le JWT ou le JSON que tu colles reste chez toi.</li>
+          <li>Les clés d'API, les tokens et les mots de passe que Devox reconnaît ne sont jamais écrits sur le disque.</li>
+          <li>Devox ignore les copies que ton gestionnaire de mots de passe marque comme confidentielles.</li>
+          <li>Tout le code est <a href="https://github.com/issadicko/devox">public</a>, sans aucune dépendance externe.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Ce qu'il faut savoir</h3>
+        <ul>
+          <li>Devox ne reconnaît pas un mot de passe ordinaire copié depuis une app quelconque. Il l'enregistre comme un texte, chiffré.</li>
+          <li>Si la clé du Trousseau disparaît, personne ne peut relire l'historique.</li>
+          <li>Pour coller à ta place, Devox a besoin de l'autorisation Accessibilité. Sans elle, il copie et tu colles avec <kbd>⌘V</kbd>.</li>
+          <li>L'historique reste sur un seul Mac. Il n'y a pas de synchronisation.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="installer" class="install">
+    <h2>Installer Devox en trois étapes</h2>
+    <ol class="glass">
+      <li><h3>Télécharge et range l'app</h3>
+        <p>Ouvre le fichier .dmg, puis glisse Devox dans le dossier Applications.</p>
+        <a class="button" href="https://github.com/issadicko/devox/releases/latest/download/Devox.dmg">Télécharger pour Mac</a></li>
+      <li><h3>Autorise la première ouverture</h3>
+        <p>Ouvre Devox. macOS le bloque, car l'app n'a pas été validée par Apple&nbsp;: cette validation exige un abonnement de 99 $ par an. Ferme le message.</p>
+        <p>Va dans Réglages Système, puis Confidentialité et sécurité. Descends jusqu'à «&nbsp;Devox&nbsp;» et clique sur «&nbsp;Ouvrir quand même&nbsp;».</p></li>
+      <li><h3>Appuie sur <kbd>⌃⌥V</kbd></h3>
+        <p>L'icône <code>{ }</code> apparaît dans la barre de menus et tes copies s'ouvrent. <kbd>⌃⌥D</kbd> ouvre les outils. Ces raccourcis se changent dans les réglages.</p></li>
+    </ol>
+    <p class="quiet">Pour vérifier le fichier téléchargé, compare son empreinte à celle de la <a href="https://github.com/issadicko/devox/releases/latest">page de la version</a>. Tu peux aussi <a href="https://github.com/issadicko/devox#construire-soi-même">construire l'app toi-même</a>.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Devox est un logiciel libre, sous <a href="https://github.com/issadicko/devox/blob/main/LICENSE">licence MIT</a>. Un problème&nbsp;? <a href="https://github.com/issadicko/devox/issues">Signale-le sur GitHub</a>.</p>
+  <p>Ce site ne dépose aucun cookie et ne mesure pas tes visites. GitHub, qui l'héberge, voit ton adresse IP.</p>
+</footer>
+<script src="data.js" defer></script>
+<script src="script.js" defer></script>
+</body>
+</html>
