@@ -6,7 +6,7 @@
 
 Devox est une app macOS de barre de menus. Elle réunit 31 outils de développeur, un historique du presse-papiers et des snippets.
 
-Site : [issadicko.github.io/devox](https://issadicko.github.io/devox/)
+Site : [devox.dickode.net](https://devox.dickode.net)
 
 Aucun outil n'appelle le réseau. Le JWT ou le JSON que tu colles reste sur ton Mac.
 

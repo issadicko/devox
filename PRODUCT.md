@@ -7,7 +7,7 @@
 web
 
 ## Stack
-HTML, CSS et JavaScript statiques dans `docs/`, servis par GitHub Pages. Même base que le site d'Amana (amana.dickode.net), demandée par Issa.
+HTML, CSS et JavaScript statiques dans `docs/`, servis par GitHub Pages sur devox.dickode.net. Même base que le site d'Amana (amana.dickode.net), demandée par Issa.
 
 ## Users
 Les développeurs qui travaillent sur un Mac et copient toute la journée du JSON, des commandes et des tokens.
